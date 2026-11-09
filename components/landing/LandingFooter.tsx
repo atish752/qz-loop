@@ -94,6 +94,9 @@ export function LandingFooter() {
           <span>&copy; {new Date().getFullYear()} Qz-loop. All rights reserved.</span>
           <span>Compliant with Digital Personal Data Protection Act, 2023.</span>
         </div>
+        <p className="mt-3 text-[10px] text-slate-400 text-center sm:text-left leading-relaxed">
+          <strong>Non-Government Disclaimer:</strong> Qz-loop is an independent private educational and self-study practice application. It is NOT affiliated with, endorsed by, or representing any government entity or examination authority (including NTA, UPSC, SSC, IITs, or IIMs). For official notifications, please visit official government portals: <a href="https://upsc.gov.in" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">upsc.gov.in</a>, <a href="https://ssc.gov.in" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">ssc.gov.in</a>, <a href="https://nta.ac.in" target="_blank" rel="noopener noreferrer" className="underline hover:text-slate-300">nta.ac.in</a>.
+        </p>
       </div>
     </footer>
   );

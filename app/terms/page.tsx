@@ -115,11 +115,24 @@ export default function TermsPage() {
 
           <section className="p-6 rounded-2xl bg-white/[0.02] border border-white/10">
             <h2 className="text-lg font-bold text-white mb-3">
-              6. Educational Disclaimer
+              6. Non-Government Entity Disclaimer &amp; Official Portals
             </h2>
-            <p>
-              Qz-loop is an independent self-study and practice companion tool. Qz-loop is not affiliated with, endorsed by, or sponsored by NTA, UPSC, SSC, IBPS, or any government body. While we strive for absolute accuracy in questions and answer keys, we make no guarantees of exam outcomes or specific ranks.
+            <p className="mb-3">
+              <strong>Non-Affiliation Notice:</strong> Qz-loop is an independent self-study, active-recall, and MCQ practice platform. Qz-loop is NOT affiliated with, endorsed by, authorized by, or in any way officially connected to any government entity, testing agency, or examination authority (including NTA, UPSC, SSC, IITs, or IIMs). All examination names and acronyms are used strictly for identification and fair educational reference.
             </p>
+            <p className="mb-2 font-semibold text-slate-200 text-xs">
+              Official Government &amp; Authority Sources:
+            </p>
+            <ul className="list-disc list-inside space-y-1 text-slate-400 text-xs">
+              <li>NEET UG &amp; CUET UG: National Testing Agency — <a href="https://exams.nta.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://exams.nta.ac.in</a> / <a href="https://nta.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://nta.ac.in</a></li>
+              <li>JEE Main: National Testing Agency — <a href="https://jeemain.nta.nic.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://jeemain.nta.nic.in</a></li>
+              <li>JEE Advanced: Joint Admission Board (IITs) — <a href="https://jeeadv.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://jeeadv.ac.in</a></li>
+              <li>UPSC Civil Services, NDA, CDS: Union Public Service Commission — <a href="https://upsc.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://upsc.gov.in</a></li>
+              <li>SSC CGL: Staff Selection Commission — <a href="https://ssc.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://ssc.gov.in</a></li>
+              <li>GATE: National Coordination Board (IITs/IISc) — <a href="https://gate2025.iitr.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://gate2025.iitr.ac.in</a></li>
+              <li>CAT: Indian Institutes of Management — <a href="https://iimcat.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://iimcat.ac.in</a></li>
+              <li>CLAT: Consortium of National Law Universities — <a href="https://consortiumofnlus.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://consortiumofnlus.ac.in</a></li>
+            </ul>
           </section>
 
           <section className="p-6 rounded-2xl bg-white/[0.02] border border-white/10">
