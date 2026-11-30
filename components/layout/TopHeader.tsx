@@ -23,7 +23,7 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
   onSelectExam,
   onOpenAuth,
 }) => {
-  const { t } = useAppLanguage();
+  const { lang, t } = useAppLanguage();
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isAppInstalled, setIsAppInstalled] = useState<boolean>(false);
@@ -137,16 +137,16 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             }}
             className="flex items-center gap-2 group shrink-0"
           >
-            <div className="w-8 h-8 rounded-xl overflow-hidden shrink-0 shadow-xs border border-primary/20">
+            <div className="w-8 h-8 rounded-xl overflow-hidden shrink-0 shadow-xs bg-[#170128]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/logo.jpg"
+                src="/logo.png"
                 alt="Qz-loop Logo"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform"
               />
             </div>
             <span className="text-primary text-lg xs:text-xl font-black tracking-tight">
-              Qz-loop
+              {lang === "hi" ? "लक्ष्य परीक्षा" : "Targeted Exam"}
             </span>
           </Link>
         </div>
@@ -218,9 +218,9 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between pb-2 border-b border-surface-container-high/40">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl overflow-hidden border border-primary/20 shadow-xs">
+                <div className="w-9 h-9 rounded-xl overflow-hidden bg-[#170128] shadow-xs">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/logo.jpg" alt="Qz Loop" className="w-full h-full object-cover" />
+                  <img src="/logo.png" alt="Qz Loop" className="w-full h-full object-cover" />
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-on-surface">Install Qz-loop App</h3>

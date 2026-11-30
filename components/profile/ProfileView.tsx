@@ -407,7 +407,7 @@ export const ProfileView: React.FC = () => {
       `🎯 *${user?.display_name || "Aspirant"} on Qz Loop*\n` +
       `🔥 *${streak} Day Streak* | 📚 *${user?.total_questions_answered || 0} Questions Solved* | 🎯 *${user?.overall_accuracy || 0}% Accuracy*\n` +
       `🏆 Target Exam: *${examName}*\n\n` +
-      `Study and compete with me on Qz Loop: ${typeof window !== "undefined" ? window.location.origin : "https://qzloop.app"}`;
+      `Study and compete with me on Qz Loop:\n🌐 ${typeof window !== "undefined" ? window.location.origin : "https://qz-loop.vercel.app/"}\n📲 Android: https://play.google.com/store/apps/details?id=app.qzloop.qz_loop_app`;
     openWhatsAppShare(text);
   };
 

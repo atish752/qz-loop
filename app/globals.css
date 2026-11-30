@@ -25,18 +25,18 @@
   --color-error-container: 255 218 214;
   --color-on-error: 255 255 255;
   --color-on-error-container: 147 0 10;
-  --color-background: 249 249 255;
-  --color-on-background: 20 27 43;
-  --color-surface: 249 249 255;
-  --color-on-surface: 20 27 43;
-  --color-on-surface-variant: 74 68 85;
+  --color-background: 248 247 252;
+  --color-on-background: 15 23 42;
+  --color-surface: 248 247 252;
+  --color-on-surface: 15 23 42;
+  --color-on-surface-variant: 71 85 105;
   --color-surface-container-lowest: 255 255 255;
-  --color-surface-container-low: 241 243 255;
-  --color-surface-container: 233 237 255;
-  --color-surface-container-high: 225 232 253;
-  --color-surface-container-highest: 220 226 247;
-  --color-outline: 123 116 134;
-  --color-outline-variant: 204 195 215;
+  --color-surface-container-low: 243 240 255;
+  --color-surface-container: 236 231 255;
+  --color-surface-container-high: 226 219 254;
+  --color-surface-container-highest: 215 206 252;
+  --color-outline: 148 163 184;
+  --color-outline-variant: 228 224 243;
 }
 
 html.dark {
@@ -63,18 +63,18 @@ html.dark {
   --color-error-container: 127 29 29;
   --color-on-error: 255 255 255;
   --color-on-error-container: 254 202 202;
-  --color-background: 11 15 25; /* #0b0f19 - deep midnight slate */
-  --color-on-background: 240 243 250;
-  --color-surface: 11 15 25;
-  --color-on-surface: 240 243 250; /* crystal clear text */
-  --color-on-surface-variant: 160 174 192;
-  --color-surface-container-lowest: 18 23 36; /* #121724 - elevated dark cards */
-  --color-surface-container-low: 24 31 47; /* #181f2f */
-  --color-surface-container: 30 38 56; /* #1e2638 */
-  --color-surface-container-high: 38 48 70; /* #263046 */
-  --color-surface-container-highest: 47 58 83; /* #2f3a53 */
-  --color-outline: 75 85 99;
-  --color-outline-variant: 55 65 81;
+  --color-background: 0 0 0; /* #000000 - Taskie-inspired AMOLED black */
+  --color-on-background: 248 250 252;
+  --color-surface: 0 0 0;
+  --color-on-surface: 248 250 252; /* crystal clear text */
+  --color-on-surface-variant: 148 163 184;
+  --color-surface-container-lowest: 16 16 20; /* #101014 - elevated dark glass cards */
+  --color-surface-container-low: 22 22 29;
+  --color-surface-container: 29 29 38;
+  --color-surface-container-high: 37 37 50;
+  --color-surface-container-highest: 47 47 62;
+  --color-outline: 51 51 64;
+  --color-outline-variant: 36 36 46;
 }
 
 @layer base {
@@ -90,12 +90,12 @@ html.dark {
     min-height: 100vh;
     background-color: rgb(var(--color-background));
     color: rgb(var(--color-on-background));
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   html.dark, html.dark body {
-    background-color: #0b0f19;
-    color: #f0f3fa;
+    background-color: #000000;
+    color: #f8fafc;
   }
   
   body {

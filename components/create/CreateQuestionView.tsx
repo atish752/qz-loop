@@ -41,6 +41,7 @@ export const EXAM_SUBJECTS_MAP: Record<
     { id: "subj-reasoning", name: "General Intelligence & Reasoning", icon: "psychology", slug: "reasoning" },
     { id: "subj-english", name: "English Comprehension", icon: "spellcheck", slug: "english" },
     { id: "subj-gk", name: "General Awareness (Polity & GK)", icon: "public", slug: "gk" },
+    { id: "subj-ssc-hindi", name: "General Hindi (सामान्य हिन्दी)", icon: "translate", slug: "hindi" },
   ],
   "exam-neet-ug": [
     { id: "subj-neet-bio", name: "Biology (Botany & Zoology)", icon: "eco", slug: "biology" },
@@ -534,8 +535,10 @@ export const CreateQuestionView: React.FC = () => {
   };
 
   // 4. Debounced duplicate detection
-  const checkDuplicateQuestion = useCallback(async (text: string, currentOptions?: string[], currentCorrectAnswer?: string) => {
-    if (!text || text.trim().length < 8 || isEditMode) {
+  const checkDuplicateQuestion = useCallback(async (text: string, currentOptions?: string[], currentCorrectAnswer?: string, hindiText?: string) => {
+    const cleanMain = text?.trim() || "";
+    const cleanHi = hindiText?.trim() || "";
+    if ((cleanMain.length < 8 && cleanHi.length < 8) || isEditMode) {
       setDuplicateResult(null);
       return;
     }
@@ -546,9 +549,11 @@ export const CreateQuestionView: React.FC = () => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          questionText: text,
+          questionText: cleanMain || cleanHi,
+          hindiQuestionText: cleanHi || undefined,
           options: currentOptions,
           correctAnswerText: currentCorrectAnswer,
+          examId: effectiveExamId,
         }),
       });
       const data = await res.json();
@@ -560,13 +565,13 @@ export const CreateQuestionView: React.FC = () => {
     } finally {
       setIsCheckingDuplicate(false);
     }
-  }, [isEditMode]);
+  }, [isEditMode, effectiveExamId]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
       const optIdx = ["A", "B", "C", "D"].indexOf(correctOptionId);
       const correctAns = optIdx >= 0 && options[optIdx] ? options[optIdx] : "";
-      checkDuplicateQuestion(questionText, options, correctAns);
+      checkDuplicateQuestion(questionText, options, correctAns, hindiQuestionText);
       const textToAnalyze = questionText.trim() || hindiQuestionText.trim();
       if (textToAnalyze.length >= 8 && !isEditMode) {
         const detected = detectTopicAndSyllabus(textToAnalyze);
@@ -652,6 +657,18 @@ export const CreateQuestionView: React.FC = () => {
     if (!isEditMode && duplicateResult?.is_exact_duplicate) {
       setErrorMsg("This exact question already exists in Qz Loop. Exact duplicates cannot be republished.");
       return;
+    }
+
+    if (
+      !isEditMode &&
+      typeof window !== "undefined" &&
+      localStorage.getItem("qz_ugc_terms_accepted") !== "true"
+    ) {
+      const ok = window.confirm(
+        "Community MCQ Guidelines: Confirm this question is accurate, original or fair academic practice, and free of offensive or copyrighted paid content?"
+      );
+      if (!ok) return;
+      localStorage.setItem("qz_ugc_terms_accepted", "true");
     }
 
     setIsSubmitting(true);
@@ -1267,40 +1284,45 @@ export const CreateQuestionView: React.FC = () => {
                   </section>
                 )}
 
-                {/* Real-Time Duplicate Warning Banner */}
+                {/* Real-Time Red-Alert Duplicate Warning Banner */}
                 {duplicateResult?.is_similar && !isEditMode && (
                   <div
-                    className={`rounded-xl p-3 flex items-start justify-between gap-3 shadow-xs border ${
+                    className={`rounded-xl p-3 flex items-start justify-between gap-3 shadow-xs border-2 ${
                       duplicateResult.is_exact_duplicate
-                        ? "bg-error-container/40 border-error text-error"
-                        : "bg-primary-fixed/40 border-primary/20 text-on-surface"
+                        ? "bg-rose-500/15 border-rose-600 text-rose-700 dark:text-rose-200"
+                        : "bg-red-500/10 border-red-500/60 text-on-surface"
                     }`}
                   >
                     <div className="flex items-start gap-2 flex-1 min-w-0">
                       <span
                         className={`material-symbols-outlined text-[20px] shrink-0 mt-0.5 ${
-                          duplicateResult.is_exact_duplicate ? "text-error" : "text-primary"
+                          duplicateResult.is_exact_duplicate ? "text-rose-600" : "text-red-500"
                         }`}
                       >
-                        warning
+                        {duplicateResult.is_exact_duplicate ? "block" : "warning"}
                       </span>
                       <div className="flex flex-col min-w-0">
-                        <span className="font-label-md text-label-md font-bold leading-tight">
+                        <span className="font-label-md text-label-md font-extrabold leading-tight">
                           {duplicateResult.is_exact_duplicate
-                            ? (t.exactDuplicateDetected || "Exact Duplicate Detected")
-                            : (t.similarQuestionExists || "Similar Question Exists")}
+                            ? (t.exactDuplicateDetected || "Exact Duplicate Blocked (100%)")
+                            : `${t.similarQuestionExists || "Question Already Exists"} (${Math.round((duplicateResult.similarity_score || 0) * 100)}%)`}
                         </span>
-                        <span className="font-body-sm text-body-sm line-clamp-1 opacity-90 mt-0.5">
-                          {duplicateResult.matched_question?.question_text}
+                        {duplicateResult.match_reason && (
+                          <span className="text-[11px] font-semibold opacity-90 mt-0.5">
+                            {duplicateResult.match_reason}
+                          </span>
+                        )}
+                        <span className="font-body-sm text-body-sm line-clamp-2 opacity-90 mt-0.5 italic">
+                          &ldquo;{duplicateResult.matched_question?.question_text}&rdquo;
                         </span>
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setShowDuplicateModal(true)}
-                      className="px-3 py-1 rounded-lg bg-surface-container-lowest text-primary font-label-sm text-label-sm font-bold shadow-xs hover:bg-surface transition-colors shrink-0"
+                      className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-label-sm text-label-sm font-bold shadow-xs hover:bg-rose-700 transition-colors shrink-0 cursor-pointer"
                     >
-                      {t.view || "View"}
+                      {lang === "hi" ? "प्रश्न देखें" : "View Existing"}
                     </button>
                   </div>
                 )}
@@ -1717,15 +1739,48 @@ export const CreateQuestionView: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-3 rounded-xl bg-surface-container-low border border-surface-container-high/40 flex flex-col gap-2">
+            <div className="p-3 rounded-xl bg-surface-container-low border border-surface-container-high/40 flex flex-col gap-2 max-h-[55vh] overflow-y-auto">
               <span className="font-label-sm text-label-sm text-secondary uppercase font-bold">
                 {duplicateResult.matched_question.subject_name || "General"}
               </span>
-              <p className="font-headline-sm text-headline-sm text-on-surface">
+              <p className="font-headline-sm text-headline-sm text-on-surface font-bold">
                 {duplicateResult.matched_question.question_text}
               </p>
+              {duplicateResult.matched_question.hindi_question_text &&
+                duplicateResult.matched_question.hindi_question_text !== duplicateResult.matched_question.question_text && (
+                  <p className="text-xs font-medium text-secondary">
+                    {duplicateResult.matched_question.hindi_question_text}
+                  </p>
+                )}
+              {duplicateResult.matched_question.options && duplicateResult.matched_question.options.length > 0 && (
+                <div className="flex flex-col gap-1 mt-1">
+                  {duplicateResult.matched_question.options.map((opt) => {
+                    const isCorr = opt.id === duplicateResult.matched_question?.correct_option_id;
+                    return (
+                      <div
+                        key={opt.id}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs border flex items-center justify-between ${
+                          isCorr
+                            ? "bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200 font-bold"
+                            : "bg-surface border-surface-container-high/40 text-on-surface"
+                        }`}
+                      >
+                        <span>
+                          <strong>{opt.id}.</strong> {opt.text}
+                        </span>
+                        {isCorr && <span>✓</span>}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {duplicateResult.matched_question.explanation && (
+                <p className="text-[11px] text-secondary mt-1">
+                  <strong>Explanation:</strong> {duplicateResult.matched_question.explanation}
+                </p>
+              )}
               <div className="flex items-center gap-2 text-secondary font-label-sm text-label-sm">
-                <span>By {duplicateResult.matched_question.author_name || "Rahul S."}</span>
+                <span>By {duplicateResult.matched_question.author_name || "Aspirant"}</span>
                 <span>·</span>
                 <span>{duplicateResult.matched_question.total_attempts} {t.attempts}</span>
                 <span>·</span>
@@ -1733,7 +1788,7 @@ export const CreateQuestionView: React.FC = () => {
               </div>
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-primary bg-primary/10 px-2 py-1 rounded-lg">
                 <span className="material-symbols-outlined text-[14px]">verified</span>
-                <span>Verified Match: Question text &amp; correct answer match</span>
+                <span>{duplicateResult.match_reason || "Matched existing question in database"}</span>
               </div>
             </div>
 

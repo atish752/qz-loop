@@ -33,7 +33,7 @@ export default function PrivacyPolicyPage() {
             Privacy Policy
           </h1>
           <p className="text-sm text-slate-400">
-            Last updated: November 5, 2026 · Effective Date: November 5, 2026 · Application: <strong>Qz-loop (app.qzloop.qz_loop_app)</strong>
+            Last updated: November 30, 2026 · Effective Date: November 30, 2026 · Publisher: <strong>THE RIGHT CLICK IN</strong> · Application: <strong>Qz-loop (app.qzloop.qz_loop_app)</strong>
           </p>
         </div>
 
@@ -45,10 +45,10 @@ export default function PrivacyPolicyPage() {
               1. Introduction & Overview
             </h2>
             <p>
-              Welcome to <strong>Qz-loop</strong> ("we", "our", or "us"). We are committed to protecting your personal information and respecting your privacy rights. This Privacy Policy explains what data we collect, how we process it, and how you can exercise your rights under Google Play Developer Policies and India&apos;s <strong>Digital Personal Data Protection (DPDP) Act, 2023</strong>.
+              Welcome to <strong>Qz-loop</strong> (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;), published by <strong>THE RIGHT CLICK IN</strong>. We are committed to protecting your personal information and respecting your privacy rights under Google Play Developer Policies and India&apos;s <strong>Digital Personal Data Protection (DPDP) Act, 2023</strong>.
             </p>
             <p className="mt-2">
-              Qz-loop is an educational platform providing 15-second multiple-choice question practice micro-reels for Indian competitive examinations (including NEET UG, JEE Main, UPSC CSAT, SSC CGL, Banking IBPS, Railway NTPC, Defence CDS, State PCS, CUET UG, and State Police).
+              Qz-loop is an independent educational platform providing 15-second multiple-choice question practice micro-reels for 10 Indian competitive examinations: NEET UG, JEE Main, UPSC CSAT, SSC CGL, Banking IBPS, Indian Railways RRB, CUET UG, State Police, State PCS, and Defence CDS/NDA.
             </p>
           </section>
 
@@ -59,19 +59,25 @@ export default function PrivacyPolicyPage() {
             <p>We collect minimal information necessary to deliver our educational services:</p>
             <ul className="list-disc pl-5 space-y-2 mt-3 text-slate-300">
               <li>
-                <strong>Account & Profile Information:</strong> When you sign in or sign up with Google, we receive your name, email address, and profile picture avatar. You may also configure a unique aspirant handle (@username) and target exam preference.
+                <strong>Account & Profile Information:</strong> When you sign in via Google OAuth or Email &amp; Password, we store your name, email address, unique aspirant handle (@username), target exam preference, and profile avatar URL (or local device file path when chosen offline). Guest users may solve up to 4 trial MCQs locally before creating an account.
               </li>
               <li>
-                <strong>Quiz Practice Activity:</strong> Records of questions attempted, options selected, correctness, time spent per question, streaks maintained, mistake vault items, and custom question collections.
+                <strong>Quiz Practice Activity:</strong> Records of questions attempted, options selected, correctness, response times, study streaks, Mistake Vault items, spaced repetition intervals, and custom playlists.
               </li>
               <li>
-                <strong>User-Generated Content:</strong> MCQs submitted by you through the in-app creator, including question text, options, explanations, and optional question comments.
+                <strong>User-Generated Content &amp; Safety Logs:</strong> MCQs authored via the Create studio, explanations, question comments, abuse reports, and blocked user lists.
               </li>
               <li>
-                <strong>Study Partner Interactions:</strong> Direct question challenges sent between study partners and friend request connections.
+                <strong>Study Partner Challenges &amp; Messages:</strong> Direct MCQ challenges and study messages sent between mutually connected study partners.
               </li>
               <li>
-                <strong>Device & Diagnostic Data:</strong> Basic application state and crash analytics to maintain application stability and performance.
+                <strong>Camera &amp; On-Device OCR Processing:</strong> Camera access is used only when you choose to scan a printed textbook MCQ. Text extraction runs strictly on-device via Google ML Kit OCR; raw camera photos are not transmitted to external servers.
+              </li>
+              <li>
+                <strong>Bilingual Machine Translation:</strong> Non-personal question statements and options may be sent to translation gateways solely when EN/HI translation is requested.
+              </li>
+              <li>
+                <strong>Referral Integrity Attribution (Salted SHA-256 App Set ID &amp; Play Install Referrer):</strong> To prevent duplicate device referral farming, we read Play Install Referrer metadata and compute a one-way salted SHA-256 hash of Android App Set ID (<code>SCOPE_DEVELOPER</code>) on-device before server verification. Raw App Set IDs never leave your device and are never used for advertising.
               </li>
             </ul>
           </section>
@@ -131,10 +137,10 @@ export default function PrivacyPolicyPage() {
                 You have the absolute right to have all your personal information, attempts, mistake records, and cloud profiles permanently erased:
                 <ul className="list-disc pl-5 mt-2 space-y-1 text-slate-300">
                   <li>
-                    <strong>In-App Self-Service Deletion:</strong> Navigate to <em>Profile Tab → Settings & Options → Permanently Delete Account</em>. Confirming this immediately purges your records.
+                    <strong>In-App Self-Service Deletion:</strong> Navigate to <em>Profile Tab → PLAY STORE &amp; DATA PRIVACY COMPLIANCE (DPDP ACT 2023) → Delete Account &amp; All Personal Data</em>. Confirming immediately deletes your profile, question attempts, vault, streaks, comments, direct challenges, authored questions, and social links.
                   </li>
                   <li>
-                    <strong>Email Deletion Request:</strong> You can mail our Grievance Officer at <a href="mailto:atish2k22@gmail.com" className="text-purple-300 underline font-mono">atish2k22@gmail.com</a> with subject <em>&quot;Data Deletion Request&quot;</em>. All records will be permanently expunged within <strong>48 hours</strong>.
+                    <strong>Email Deletion Request:</strong> You can mail our Grievance Officer at <a href="mailto:atish2k22@gmail.com" className="text-purple-300 underline font-mono">atish2k22@gmail.com</a> with subject <em>&quot;Data Deletion Request&quot;</em>. Requests are processed within <strong>48 hours</strong>.
                   </li>
                 </ul>
               </div>

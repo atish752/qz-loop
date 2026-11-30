@@ -1,0 +1,17 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.qzloop.qz_loop_app",
+      "sha256_cert_fingerprints": [
+        "0E:C5:5D:4C:2B:85:53:9F:02:27:D1:1A:BC:FB:BA:9D:B5:20:7C:3D:F3:56:91:A7:B3:6C:3C:A8:E1:F4:6E:59",
+        "BB:FA:80:68:76:41:D7:6A:D4:C5:AE:41:CA:80:E0:F2:49:4C:34:B2:E7:0A:AA:D4:F9:B8:44:DA:3F:AE:74:54",
+        "A5:CB:65:57:20:CF:6D:14:B2:05:F4:13:28:25:BB:74:11:C2:8C:9E:26:EB:4C:78:FA:73:0B:3A:7C:69:13:8D",
+        "86:D1:B4:50:4C:0A:38:FC:38:EE:6A:FC:88:37:E4:B0:57:57:FA:8D:8B:D4:38:E1:23:23:8B:0F:3D:4B:A7:3E"
+      ]
+    }
+  }
+]

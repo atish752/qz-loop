@@ -18,12 +18,39 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const validReason = new Set([
+      "incorrect_answer",
+      "duplicate",
+      "misleading",
+      "offensive",
+      "other",
+    ]).has(reason)
+      ? reason
+      : "other";
+
     db.reportQuestion({
       reporterId,
       questionId,
-      reason,
+      reason: validReason,
       details,
     });
+
+    try {
+      const { createServerSupabaseClient } = await import("@/lib/supabase/server");
+      const supabase = await createServerSupabaseClient();
+      if (supabase) {
+        await supabase.from("question_reports").insert({
+          id: `rep-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          reporter_id: reporterId,
+          question_id: questionId,
+          reason: validReason,
+          details: details || null,
+          status: "pending",
+        });
+      }
+    } catch (sbErr) {
+      console.error("Supabase report insert notice:", sbErr);
+    }
 
     return NextResponse.json({
       success: true,

@@ -8,7 +8,8 @@ import { db } from "../lib/data/store";
 import { normalizeTextFingerprint } from "../lib/utils/fingerprint";
 import { checkSimilarity } from "../lib/utils/similarity";
 import { getTopicsForSubject } from "../lib/data/topics";
-import { OFFICIAL_WHATSAPP_GROUP_URL, FOUNDER_PHONE, FOUNDER_EMAIL, FOUNDER_WHATSAPP_LINK } from "../lib/utils/whatsapp";
+import { OFFICIAL_WHATSAPP_GROUP_URL, FOUNDER_PHONE, FOUNDER_EMAIL, FOUNDER_WHATSAPP_LINK, formatWhatsAppScorecard, formatWhatsAppChallenge } from "../lib/utils/whatsapp";
+import { detectTopicAndSyllabus } from "../lib/utils/topicDetector";
 import { TRANSLATIONS } from "../lib/utils/i18n";
 import { getExamCountdown } from "../lib/utils/examDates";
 import { parseQuestionAndOptions } from "../lib/utils/ocrParser";
@@ -158,7 +159,8 @@ async function runTests() {
     const matrix = db.getMatrixStats("user-current", p);
     assert(matrix.total_solved > 0, `Matrix total solved exists for ${p}`);
     assert(matrix.accuracy_percentage >= 0, `Matrix accuracy % exists for ${p}`);
-    assert(matrix.subjects.length === 4, `All 4 subjects evaluated in ${p} matrix`);
+    assert(matrix.subjects.length === 5, `All 5 SSC subjects (including Hindi) evaluated in ${p} matrix`);
+    assert(matrix.subjects.some((s) => s.subject_slug === "hindi"), `SSC General Hindi subject included in ${p} matrix`);
     assert(Boolean(matrix.subjects[0].status), `Subject status evaluated: ${matrix.subjects[0].status}`);
   }
 
@@ -223,11 +225,14 @@ async function runTests() {
   assert(emptyUserMatrix.accuracy_percentage === 0, "Returns 0% accuracy when no attempts exist");
   assert(emptyUserMatrix.fastest_correct_seconds === null, "Returns null fastest time when no attempts exist");
 
-  // Scenario 18: Leaderboard qualification threshold (20 attempts)
-  console.log("\n[Scenario 18] Leaderboard 20-attempt qualification threshold enforcement");
-  const weeklyLb = db.getLeaderboard("weekly");
-  const qualifiedOnly = weeklyLb.filter((e) => e.is_qualified !== false);
-  assert(qualifiedOnly.every((e) => e.total_attempts >= 20), "All ranked AIR participants have at least 20 attempts");
+  // Scenario 18: Monthly 4-Pillar Additive Leaderboard Qualification (Zero Attempt Gate Removed)
+  console.log("\n[Scenario 18] Monthly 4-pillar additive ranking allows active contributors/sharers/solvers without 20-attempt gate");
+  const monthlyLb = db.getLeaderboard("monthly");
+  const qualifiedOnly = monthlyLb.filter((e) => e.is_qualified !== false);
+  assert(
+    qualifiedOnly.every((e) => e.score > 0 || e.total_attempts > 0 || (e.questions_posted || 0) > 0),
+    "All ranked Monthly participants have verified activity or points"
+  );
   assert(qualifiedOnly.every((e) => e.rank > 0), "All qualified participants have valid positive ranks");
 
   // Scenario 19: Multi-subject flow in feed (Maths + English or Reasoning + GK)
@@ -1002,7 +1007,7 @@ async function runTests() {
   assert(createViewFile.includes("Easy 3-Step Question Maker"), "CreateQuestionView renders simplified 3-step beginner guide");
 
   const topHeaderFile = fs.readFileSync(path.join(__dirname, "../components/layout/TopHeader.tsx"), "utf8");
-  assert(topHeaderFile.includes("Qz-loop"), "TopHeader displays prominent brand name 'Qz-loop'");
+  assert(topHeaderFile.includes("Targeted Exam"), "TopHeader displays label 'Targeted Exam' beside app logo");
   assert(!topHeaderFile.includes("onClick={onSelectExam}"), "TopHeader has removed exam switcher button from JSX");
 
   // Scenario 53: Authentic NEET UG Feed Isolation, Subject Filters & Authoring Prioritization
@@ -1088,8 +1093,8 @@ async function runTests() {
 
   const homeDashboardFile = fs.readFileSync(path.join(__dirname, "../components/home/HomeDashboardView.tsx"), "utf8");
   assert(homeDashboardFile.includes("getExamCountdown"), "HomeDashboardView imports getExamCountdown");
-  assert(homeDashboardFile.includes("examCountdown.headlineEn"), "HomeDashboardView renders English countdown headline");
-  assert(homeDashboardFile.includes("text-2xl sm:text-3xl font-black"), "HomeDashboardView renders prominent countdown typography");
+  assert(homeDashboardFile.includes("Monthly Top 3"), "HomeDashboardView renders Top-3 Monthly Exam Leaderboard hero card");
+  assert(homeDashboardFile.includes("View Leaderboard"), "HomeDashboardView renders View Leaderboard action link");
 
   // Scenario 55: Simplified Village-Friendly Creator Studio
   console.log("\n[Scenario 55] Simplified Village-Friendly Creator Studio");
@@ -1125,7 +1130,7 @@ async function runTests() {
   assert(!s57LayoutFile.includes("prefers-color-scheme: dark"), "Layout script does not default to dark via prefers-color-scheme");
 
   const s57HomeFile = fs.readFileSync(path.join(__dirname, "../components/home/HomeDashboardView.tsx"), "utf8");
-  assert(s57HomeFile.includes("Your Target is") && s57HomeFile.includes("Practice Unlimited"), "HomeDashboardView renders 'Your Target is ... Practice Unlimited' headline");
+  assert(s57HomeFile.includes("MONTHLY TOP 3") && s57HomeFile.includes("How Monthly Points Work"), "HomeDashboardView renders Monthly Top 3 hero & Points Rules info modal");
   assert(s57HomeFile.includes("<FirstTimeExamModal"), "HomeDashboardView mounts FirstTimeExamModal");
   assert(s57HomeFile.includes("filter blur-md"), "HomeDashboardView gates lower dashboard for guests with blur container");
 
@@ -1784,8 +1789,235 @@ Ans: A`;
   console.log("  ✓ QuizLoopContainer bottom controls provide right rail clearance isolating buttons from floating action column");
   console.log("  ✓ QuestionReelCard options container provides extended bottom padding ensuring Option D scrolls clear of bottom controls");
 
+  // Scenario 65: SSC Hindi, Two-Part Leaderboard, Unique Share Deduplication, Canonical URLs & Exam Persistence
+  console.log("\n[Scenario 65] SSC Hindi, Two-Part Leaderboard, Unique Share Deduplication & Canonical URLs");
+  const sscSubjects = db.getSubjects("exam-ssc-cgl");
+  assert(sscSubjects.some((s) => s.slug === "hindi" && s.id === "subj-ssc-hindi"), "SSC CGL includes General Hindi (subj-ssc-hindi)");
+  const s65HindiFeed = db.getFeedQuestions({ examId: "exam-ssc-cgl", subjectSlug: "hindi", limit: 10 });
+  assert(s65HindiFeed.length >= 4, `SSC Hindi feed returns authentic Hindi questions (${s65HindiFeed.length})`);
+  const hindiDetect = detectTopicAndSyllabus("'विद्यालय' शब्द का सही संधि-विच्छेद क्या है?");
+  assert(hindiDetect.detectedSubjectSlug === "hindi", "Hindi topic detector maps Devanagari grammar MCQs to hindi");
+
+  const sscExamLb = db.getLeaderboard("weekly", "exam", "exam-ssc-cgl");
+  const overallLb = db.getLeaderboard("weekly", "overall");
+  assert(sscExamLb.every((e) => e.preferred_examination_id === "exam-ssc-cgl" || e.total_attempts > 0), "Exam-scoped leaderboard filters to selected exam");
+  assert(overallLb.length >= sscExamLb.length, "Overall leaderboard combines aspirants across all exams");
+  assert(Boolean(overallLb[0].exam_date_label) && typeof overallLb[0].days_left === "number", "Leaderboard entries carry target exam date & days left countdown");
+
+  const share1 = db.recordUniqueShare("user-share-a", "q-ssc-hi-1");
+  const share2Repeat = db.recordUniqueShare("user-share-a", "q-ssc-hi-1");
+  const share3Other = db.recordUniqueShare("user-share-b", "q-ssc-hi-1");
+  assert(share1.recorded === true && share1.shareCount === 1, "First share by user increments share count to 1");
+  assert(share2Repeat.recorded === false && share2Repeat.shareCount === 1, "Repeated share by same user stays 1");
+  assert(share3Other.recorded === true && share3Other.shareCount === 2, "Share by second distinct user increments share count to 2");
+
+  const scorecardText = formatWhatsAppScorecard({
+    displayName: "Atish",
+    username: "atish_ssc",
+    targetExam: "SSC CGL",
+    solvedCount: 25,
+    accuracy: 88,
+    correctCount: 22,
+    incorrectCount: 3,
+    avgTimeSec: 7.5,
+    streakDays: 5,
+    periodLabel: "Today",
+  });
+  assert(scorecardText.includes("https://qz-loop.vercel.app") && scorecardText.includes("id=app.qzloop.qz_loop_app"), "WhatsApp daily scorecard includes canonical Web & Play Store links");
+  assert(!scorecardText.includes("https://qzloop.app"), "WhatsApp daily scorecard contains zero obsolete qzloop.app URLs");
+  const s65Challenge = formatWhatsAppChallenge({ question: s65HindiFeed[0] });
+  assert(s65Challenge.includes("https://qz-loop.vercel.app/q/"), "WhatsApp challenge uses canonical qz-loop.vercel.app/q/ deep link");
+
+  const s65HomeCode = fs.readFileSync(path.join(__dirname, "../components/home/HomeDashboardView.tsx"), "utf8");
+  assert(!s65HomeCode.includes('const activeExamId = "exam-neet-ug"'), "HomeDashboardView respects user target exam without hardcoded NEET reset");
+  assert(s65HomeCode.includes("Your Creator Impact"), "HomeDashboardView displays long horizontal Creator Impact bar");
+  assert(s65HomeCode.includes('hindi: "translate"'), "HomeDashboardView maps hindi subject icon cleanly");
+
+  const s65ZeroAttemptChallenge = formatWhatsAppChallenge({
+    question: { ...s65HindiFeed[0], total_attempts: 0, correct_attempts: 0, total_time_ms: 0 },
+  });
+  assert(!s65ZeroAttemptChallenge.includes("72%"), "WhatsApp challenge never fabricates 72% accuracy on 0-attempt questions");
+
+  const s65LoopStartSrc = fs.readFileSync(path.join(__dirname, "../components/loop/QuizLoopContainer.tsx"), "utf8");
+  assert(s65LoopStartSrc.includes("Create & Upload New MCQ"), "QuizLoopContainer Start Screen highlights Create & Upload New MCQ CTA");
+  assert(s65LoopStartSrc.includes("My Posted MCQs") && s65LoopStartSrc.includes("authoredQuestions.slice(0, 5)"), "QuizLoopContainer Start Screen provides 5-MCQ My Posted MCQs shortcut");
+
+  const s65AuthorSrc = fs.readFileSync(path.join(__dirname, "../components/feed/AuthorModal.tsx"), "utf8");
+  assert(!s65AuthorSrc.includes(">88%<"), "AuthorModal displays authentic accuracy instead of hardcoded 88%");
+
+  const s65ReelSrc = fs.readFileSync(path.join(__dirname, "../components/loop/QuestionReelCard.tsx"), "utf8");
+  assert(s65ReelSrc.includes("sharesCount"), "QuestionReelCard tracks and surfaces unique share count");
+
+  // Scenario 66: Monthly-only 1st-of-month IST Reset, 4-Pillar Additive Points, Referral Dedup & Web Disclosures
+  console.log("\n[Scenario 66] Monthly 4-pillar points, single-device referral deduplication, assetlinks & disclosures");
+  const shareClaim1 = db.claimReferralInstall("user-amit", "device-hash-001");
+  const shareClaimDup = db.claimReferralInstall("user-priya", "device-hash-001");
+  const shareClaim2 = db.claimReferralInstall("user-amit", "device-hash-002");
+  assert(shareClaim1.claimed === true && shareClaim1.pointsAwarded === 200, "First distinct physical device grants +200 referral pts");
+  assert(shareClaimDup.claimed === false && shareClaimDup.reason === "device_already_claimed", "Same physical device cannot grant a second referral reward");
+  assert(shareClaim2.claimed === true && shareClaim2.pointsAwarded === 200, "Second distinct physical device grants another +200 referral pts");
+
+  const lbWithShares = db.getLeaderboard("monthly", "overall");
+  const amitEntry = lbWithShares.find((e) => e.user_id === "user-amit");
+  assert(Boolean(amitEntry && amitEntry.share_points === 400 && amitEntry.app_shares_count === 2), "Leaderboard credits +400 share_points for 2 unique device installs");
+
+  const inviteMsg = formatWhatsAppScorecard({
+    displayName: "Atish",
+    username: "atish_ssc",
+    targetExam: "SSC CGL",
+    solvedCount: 10,
+    accuracy: 80,
+    correctCount: 8,
+    incorrectCount: 2,
+    avgTimeSec: 6.2,
+    streakDays: 3,
+    periodLabel: "This Month",
+    referralCode: "QZATISH99",
+  });
+  assert(inviteMsg.includes("https://qz-loop.vercel.app/r/QZATISH99"), "WhatsApp scorecard embeds personal /r/<code> referral link");
+
+  const assetLinksFile = fs.readFileSync(path.join(__dirname, "../public/.well-known/assetlinks.json"), "utf8");
+  assert(assetLinksFile.includes("86:D1:B4:50:4C:0A:38:FC:38:EE:6A:FC:88:37:E4:B0:57:57:FA:8D:8B:D4:38:E1:23:23:8B:0F:3D:4B:A7:3E"), "Digital Asset Links includes release APK SHA-256 fingerprint");
+
+  const lbViewSrc = fs.readFileSync(path.join(__dirname, "../components/leaderboard/LeaderboardView.tsx"), "utf8");
+  assert(!lbViewSrc.includes("This Week"), "Web LeaderboardView removes Weekly period toggle (Monthly-only)");
+  assert(!lbViewSrc.includes("exam_date_label"), "Web LeaderboardView omits Exam Date from leaderboard rows");
+
+  const dataSafetySrc = fs.readFileSync(path.join(__dirname, "../app/data-safety/page.tsx"), "utf8");
+  assert(dataSafetySrc.includes("SCOPE_DEVELOPER"), "Data Safety page discloses App Set ID SCOPE_DEVELOPER single-device attribution");
+
+  // Scenario 67: Smart Duplicate Guard (Hindi verbatim + bilingual options), Negative Penalty Sync & Skip Cleanup
+  console.log("\n[Scenario 67] Hindi duplicate guard, bilingual answer matching, -6 penalty & skip cleanup");
+  const hiBaseQ = db.createQuestion({
+    examinationId: "exam-neet-ug",
+    subjectId: "subj-neet-bio",
+    questionText: "Which cell organelle synthesizes ATP in aerobic respiration?",
+    hindiQuestionText: "ऑक्सी श्वसन में एटीपी का संश्लेषण कौन सा कोशिकांग करता है?",
+    options: [
+      { id: "A", text: "Mitochondria", hindi_text: "माइटोकॉन्ड्रिया" },
+      { id: "B", text: "Ribosome", hindi_text: "राइबोसोम" },
+      { id: "C", text: "Nucleus", hindi_text: "केंद्रक" },
+      { id: "D", text: "Lysosome", hindi_text: "लाइसोसोम" },
+    ],
+    correctOptionId: "A",
+    authorId: "u-scen67-1",
+  });
+  let blockedHindiDup = false;
+  try {
+    db.createQuestion({
+      examinationId: "exam-neet-ug",
+      subjectId: "subj-neet-bio",
+      questionText: "Completely unrelated wrapper title to test Hindi text enforcement?",
+      hindiQuestionText: "ऑक्सी श्वसन में एटीपी का संश्लेषण कौन सा कोशिकांग करता है?",
+      options: [
+        { id: "A", text: "Mitochondria", hindi_text: "माइटोकॉन्ड्रिया" },
+        { id: "B", text: "Ribosome", hindi_text: "राइबोसोम" },
+      ],
+      correctOptionId: "A",
+      authorId: "u-scen67-2",
+    });
+  } catch {
+    blockedHindiDup = true;
+  }
+  assert(blockedHindiDup === true, "Server createQuestion blocks verbatim duplicate hindiQuestionText");
+
+  const biParaCheck = db.checkDuplicate(
+    "कोशिकीय श्वसन के समय ऊर्जा एटीपी का निर्माण कौन सा कोशिका अंग करता है?",
+    ["राइबोसोम", "माइटोकॉन्ड्रिया", "केंद्रक", "लाइसोसोम"],
+    "माइटोकॉन्ड्रिया"
+  );
+  assert(biParaCheck.is_similar === true && biParaCheck.matched_question?.id === hiBaseQ.id, "Bilingual Hindi paraphrase matches existing question even when options use hindi_text");
+
+  assert(s65HomeCode.includes("estWrong * 6") && s65HomeCode.includes("-6 pts wrong"), "HomeDashboardView syncs -6 wrong penalty calculation and modal copy");
+  const lbApiSrc = fs.readFileSync(path.join(__dirname, "../app/api/leaderboard/route.ts"), "utf8");
+  assert(lbApiSrc.includes("-6 wrong"), "Leaderboard API metadata advertises -6 wrong deduction formula");
+  assert(s65LoopStartSrc.includes("next.delete(result.questionId)"), "QuizLoopContainer removes answered questions from skippedQuestionIds");
+
+  // Scenario 68: Play Store & Console Compliance Parity, IDOR Guard, and Exam Alignment
+  console.log("\n[Scenario 68] Play Store & Console compliance: auth IDOR, legal/exam parity, deep links, UGC safety");
+  const profileApiSrc = fs.readFileSync(path.join(__dirname, "../app/api/profile/route.ts"), "utf8");
+  assert(
+    profileApiSrc.includes("verifiedAuthUserId !== requestedTargetUserId") &&
+      profileApiSrc.includes("delete_user_account_data") &&
+      profileApiSrc.includes("device_install_registry"),
+    "DELETE /api/profile enforces Supabase caller identity check and complete table/auth erasure"
+  );
+
+  const privacySrc = fs.readFileSync(path.join(__dirname, "../app/privacy/page.tsx"), "utf8");
+  const termsSrc = fs.readFileSync(path.join(__dirname, "../app/terms/page.tsx"), "utf8");
+  const contactSrc = fs.readFileSync(path.join(__dirname, "../app/contact/page.tsx"), "utf8");
+  assert(
+    privacySrc.includes("THE RIGHT CLICK IN") &&
+      privacySrc.includes("Delete Account &amp; All Personal Data") &&
+      privacySrc.includes("SCOPE_DEVELOPER") &&
+      privacySrc.includes("Google ML Kit OCR"),
+    "Web Privacy Policy discloses THE RIGHT CLICK IN, ML Kit OCR, salted App Set ID, and exact in-app deletion path"
+  );
+  assert(
+    termsSrc.includes("Virtual Points Have Zero Cash or Real-World Monetary Value") &&
+      termsSrc.includes("+2.50 / -0.83") &&
+      !termsSrc.includes("Compulsory Sign-In Policy") &&
+      !termsSrc.includes("gate2025.iitr.ac.in") &&
+      !termsSrc.includes("iimcat.ac.in") &&
+      !termsSrc.includes("consortiumofnlus.ac.in"),
+    "Web Terms exclude unoffered GATE/CAT/CLAT portals, remove Compulsory Sign-In contradiction, and include Virtual Points zero-cash disclaimer"
+  );
+  assert(
+    !contactSrc.includes("7 business days") && contactSrc.includes("within 48 hours"),
+    "Web Contact page matches uniform 48-hour SLA"
+  );
+
+  const sharedQuestionPageSrc = fs.readFileSync(path.join(__dirname, "../app/q/[id]/page.tsx"), "utf8");
+  assert(
+    !sharedQuestionPageSrc.includes('href="/loop"') && !sharedQuestionPageSrc.includes("for NEET UG"),
+    "Web shared question route avoids redirected /loop href and hardcoded NEET label"
+  );
+
+  const examRowSrc = fs.readFileSync(path.join(__dirname, "../components/landing/ExamRow.tsx"), "utf8");
+  const mockupSrc = fs.readFileSync(path.join(__dirname, "../components/landing/DeviceMockupInteractive.tsx"), "utf8");
+  assert(
+    !examRowSrc.includes('"GATE"') &&
+      examRowSrc.includes('"State Police"') &&
+      examRowSrc.includes('"State PCS"') &&
+      examRowSrc.includes("+2.50 / -0.83 UPSC") &&
+      mockupSrc.includes("-0.83") &&
+      mockupSrc.includes("+2.50"),
+    "Landing ExamRow and DeviceMockupInteractive list all 10 exams with aligned UPSC CSAT +2.50/-0.83 scoring"
+  );
+
+  const s68CommentsModalSrc = fs.readFileSync(path.join(__dirname, "../components/loop/CommentsModal.tsx"), "utf8");
+  assert(
+    s68CommentsModalSrc.includes("qz_ugc_terms_accepted") &&
+      s68CommentsModalSrc.includes("Report") &&
+      s68CommentsModalSrc.includes("Block"),
+    "Web CommentsModal enforces Community Guidelines EULA and Report/Block safety actions"
+  );
+
+  const migrationSrc = fs.readFileSync(
+    path.join(__dirname, "../supabase/migrations/20261202_play_compliance_rls_erasure_security.sql"),
+    "utf8"
+  );
+  const loginApiSrc = fs.readFileSync(path.join(__dirname, "../app/api/auth/login/route.ts"), "utf8");
+  assert(
+    loginApiSrc.includes("signInWithPassword") &&
+      loginApiSrc.includes("authClient.auth.getUser") &&
+      !loginApiSrc.includes('.ilike("username"') &&
+      profileApiSrc.includes("sanitizePublicProfile") &&
+      profileApiSrc.includes("getVerifiedAuthUserId"),
+    "Web login and profile APIs enforce OAuth/password verification and mask PII for non-owners"
+  );
+  assert(
+    migrationSrc.includes("delete_user_account_data") &&
+      migrationSrc.includes("is_current_app_user") &&
+      migrationSrc.includes("trg_guard_question_comments_immutable") &&
+      migrationSrc.includes("reviewer_playstore_demo") &&
+      migrationSrc.includes("comment_reports") &&
+      migrationSrc.includes("user_reports"),
+    "SQL migration hardens RLS, comment immutability, adds report tables, excludes reviewer accounts, and defines atomic erasure RPC"
+  );
+
   console.log("\n=================================================");
-  console.log("   ALL 64 ACCEPTANCE TEST SUITES PASSED (100%)   ");
+  console.log("   ALL 68 ACCEPTANCE TEST SUITES PASSED (100%)   ");
   console.log("=================================================\n");
 }
 

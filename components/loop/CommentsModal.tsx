@@ -19,6 +19,16 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [currentUid, setCurrentUid] = useState<string | null>(null);
+  const [blockedUsers, setBlockedUsers] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("qz_blocked_users_v1");
+        if (raw) setBlockedUsers(JSON.parse(raw));
+      } catch {}
+    }
+  }, [isOpen]);
 
   const getEffectiveUid = (): string | null => {
     if (typeof window === "undefined") return null;
@@ -95,6 +105,14 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
         );
       }
       return;
+    }
+
+    if (typeof window !== "undefined" && localStorage.getItem("qz_ugc_terms_accepted") !== "true") {
+      const agreed = window.confirm(
+        "Community Guidelines (13+): Keep discussions respectful and academically focused. Zero tolerance for spam, harassment, or abuse. Accept & post?"
+      );
+      if (!agreed) return;
+      localStorage.setItem("qz_ugc_terms_accepted", "true");
     }
 
     setIsSubmitting(true);
@@ -208,8 +226,10 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
 
         {/* Comments Feed */}
         <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar py-3 flex flex-col gap-3">
-          {comments.length > 0 ? (
-            comments.map((cmt) => (
+          {comments.filter((c) => !blockedUsers.includes(c.user_id)).length > 0 ? (
+            comments
+              .filter((c) => !blockedUsers.includes(c.user_id))
+              .map((cmt) => (
               <div key={cmt.id} className="flex gap-2.5 items-start text-left">
                 <div className="w-8 h-8 rounded-full overflow-hidden bg-primary-fixed shrink-0 border border-surface-container-high">
                   {cmt.user_avatar ? (
@@ -228,15 +248,55 @@ export const CommentsModal: React.FC<CommentsModalProps> = ({
                 <div className="flex-1 bg-surface-container-low p-2.5 rounded-xl border border-surface-container-high/40">
                   <div className="flex items-center justify-between mb-1">
                     <span className="font-bold text-xs text-on-surface">{cmt.user_name}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleVoteComment(cmt.id)}
-                      className="text-[10px] text-secondary flex items-center gap-1 hover:text-primary transition-colors bg-surface-container/80 hover:bg-surface-container px-2 py-0.5 rounded-full cursor-pointer active:scale-95"
-                      title="Upvote shortcut / trick"
-                    >
-                      <span>👍</span>
-                      <span className="font-bold">{cmt.likes_count || 0}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {cmt.user_id !== currentUid && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch("/api/questions/report", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  questionId: question.id,
+                                  reason: "offensive",
+                                  details: `Comment report ${cmt.id} by ${cmt.user_name}: ${cmt.comment_text}`,
+                                  reporterId: currentUid || "guest",
+                                }),
+                              }).catch(() => {});
+                              setErrorMessage("Comment reported for 24h safety review.");
+                            }}
+                            className="text-[10px] text-secondary hover:text-error px-1.5 py-0.5 rounded-full cursor-pointer"
+                            title="Report Comment"
+                          >
+                            Report
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = Array.from(new Set([...blockedUsers, cmt.user_id]));
+                              setBlockedUsers(next);
+                              if (typeof window !== "undefined") {
+                                localStorage.setItem("qz_blocked_users_v1", JSON.stringify(next));
+                              }
+                            }}
+                            className="text-[10px] text-secondary hover:text-error px-1.5 py-0.5 rounded-full cursor-pointer"
+                            title="Block User"
+                          >
+                            Block
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleVoteComment(cmt.id)}
+                        className="text-[10px] text-secondary flex items-center gap-1 hover:text-primary transition-colors bg-surface-container/80 hover:bg-surface-container px-2 py-0.5 rounded-full cursor-pointer active:scale-95"
+                        title="Upvote shortcut / trick"
+                      >
+                        <span>👍</span>
+                        <span className="font-bold">{cmt.likes_count || 0}</span>
+                      </button>
+                    </div>
                   </div>
                   <p className="text-xs text-on-surface leading-relaxed">{cmt.comment_text}</p>
                 </div>

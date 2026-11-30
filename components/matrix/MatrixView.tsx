@@ -28,8 +28,8 @@ export const MatrixView: React.FC = () => {
     const shareText = `I solved ${stats.total_solved} questions ${
       period === "today" ? "today" : period === "week" ? "this week" : "recently"
     } with ${stats.accuracy_percentage}% accuracy on Qz Loop! Challenge yourself at ${
-      typeof window !== "undefined" ? window.location.origin : "https://qzloop.app"
-    }`;
+      typeof window !== "undefined" ? window.location.origin : "https://qz-loop.vercel.app/"
+    } or on Android: https://play.google.com/store/apps/details?id=app.qzloop.qz_loop_app`;
 
     if (navigator.share) {
       try {

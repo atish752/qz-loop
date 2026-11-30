@@ -30,7 +30,9 @@ export const AuthorModal: React.FC<AuthorModalProps> = ({
     authorUsername || getAuthorFallbackUsername(authorName, authorId)
   );
   const [resolvedAvatar, setResolvedAvatar] = useState<string | undefined>(authorAvatar);
-  const [publishedCount, setPublishedCount] = useState<number>(questionsCount ?? 1);
+  const [publishedCount, setPublishedCount] = useState<number>(questionsCount ?? 0);
+  const [studentAttempts, setStudentAttempts] = useState<number>(0);
+  const [solveAccuracy, setSolveAccuracy] = useState<number>(0);
   const [examName, setExamName] = useState<string>(targetExam);
   const [isFollowing, setIsFollowing] = useState<boolean>(false);
 
@@ -44,7 +46,7 @@ export const AuthorModal: React.FC<AuthorModalProps> = ({
 
   useEffect(() => {
     if (isOpen && authorId) {
-      // Fetch live author details
+      // Fetch live author details + creator impact
       fetch(`/api/profile?userId=${encodeURIComponent(authorId)}`)
         .then((res) => res.json())
         .then((data) => {
@@ -52,16 +54,39 @@ export const AuthorModal: React.FC<AuthorModalProps> = ({
             if (data.user.username) setResolvedUsername(data.user.username);
             if (data.user.target_exam) setExamName(data.user.target_exam);
             if (data.user.avatar_url) setResolvedAvatar(data.user.avatar_url);
+            if (typeof data.user.overall_accuracy === "number") {
+              setSolveAccuracy(Math.round(data.user.overall_accuracy * 10) / 10);
+            }
+          }
+          if (data.creatorImpact) {
+            if (typeof data.creatorImpact.questions_posted === "number") {
+              setPublishedCount(data.creatorImpact.questions_posted);
+            }
+            if (typeof data.creatorImpact.total_attempts_received === "number") {
+              setStudentAttempts(data.creatorImpact.total_attempts_received);
+            }
           }
         })
         .catch(() => {});
 
-      // Fetch live author question count
+      // Fetch live author question stats (authentic attempts + count)
       fetch(`/api/questions/author?authorId=${encodeURIComponent(authorId)}`)
         .then((res) => res.json())
         .then((data) => {
           if (data.success && typeof data.count === "number") {
             setPublishedCount(data.count);
+          }
+          if (data.success && Array.isArray(data.questions)) {
+            let att = 0;
+            let corr = 0;
+            for (const q of data.questions) {
+              att += Number(q.total_attempts || 0);
+              corr += Number(q.correct_attempts || 0);
+            }
+            setStudentAttempts(att);
+            if (att > 0) {
+              setSolveAccuracy(Math.round((corr / att) * 1000) / 10);
+            }
           }
         })
         .catch(() => {});
@@ -107,22 +132,30 @@ export const AuthorModal: React.FC<AuthorModalProps> = ({
           </span>
         </div>
 
-        {/* Aspirant Statistics: Published Questions & Community Accuracy */}
-        <div className="w-full grid grid-cols-2 gap-2 bg-surface-container-low rounded-2xl p-3 border border-surface-container-high/40">
+        {/* Aspirant Statistics: Published Questions, Student Attempts & Authentic Accuracy */}
+        <div className="w-full grid grid-cols-3 gap-1.5 bg-surface-container-low rounded-2xl p-3 border border-surface-container-high/40">
           <div className="flex flex-col items-center p-1">
-            <span className="font-headline-sm text-lg font-black text-primary">
+            <span className="font-headline-sm text-base font-black text-primary">
               {publishedCount}
             </span>
-            <span className="text-[11px] font-semibold text-secondary mt-0.5">
-              {lang === "hi" ? "प्रकाशित प्रश्न" : "Questions Published"}
+            <span className="text-[10px] font-semibold text-secondary mt-0.5 text-center">
+              {lang === "hi" ? "प्रकाशित प्रश्न" : "Qs Posted"}
             </span>
           </div>
           <div className="flex flex-col items-center p-1 border-l border-surface-container-high/50">
-            <span className="font-headline-sm text-lg font-black text-tertiary">
-              88%
+            <span className="font-headline-sm text-base font-black text-on-surface">
+              {studentAttempts}
             </span>
-            <span className="text-[11px] font-semibold text-secondary mt-0.5">
-              {lang === "hi" ? "सटीकता दर" : "Solve Accuracy"}
+            <span className="text-[10px] font-semibold text-secondary mt-0.5 text-center">
+              {lang === "hi" ? "छात्र प्रयास" : "Attempts"}
+            </span>
+          </div>
+          <div className="flex flex-col items-center p-1 border-l border-surface-container-high/50">
+            <span className="font-headline-sm text-base font-black text-tertiary">
+              {solveAccuracy}%
+            </span>
+            <span className="text-[10px] font-semibold text-secondary mt-0.5 text-center">
+              {lang === "hi" ? "सटीकता दर" : "Accuracy"}
             </span>
           </div>
         </div>

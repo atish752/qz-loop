@@ -62,7 +62,7 @@ const DEMO_QUESTIONS: QuestionDemo[] = [
   },
   {
     id: "q3",
-    exam: "UPSC CSE · Indian Polity",
+    exam: "UPSC CSAT · Indian Polity",
     category: "UPSC",
     subject: "Constitution & Polity",
     question: "Which Constitutional Amendment Act added the 'Right to Education' under Article 21A?",
@@ -74,8 +74,8 @@ const DEMO_QUESTIONS: QuestionDemo[] = [
     ],
     correctId: "B",
     explanation: "The 86th Constitutional Amendment Act, 2002 inserted Article 21A, providing free and compulsory education to children aged 6 to 14.",
-    negativePenalty: "-0.66",
-    marksAwarded: "+2.00",
+    negativePenalty: "-0.83",
+    marksAwarded: "+2.50",
   },
   {
     id: "q4",

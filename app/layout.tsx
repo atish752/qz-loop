@@ -8,9 +8,9 @@ export const metadata: Metadata = {
   description: "India's first vertical-scroll micro-practice app for competitive exams (NEET, JEE, UPSC, SSC, Banking, Railways). 15-second active recall reels. Zero guilt. Available on Google Play Store.",
   manifest: "/manifest.json",
   icons: {
-    icon: "/logo.jpg",
-    shortcut: "/logo.jpg",
-    apple: "/logo.jpg",
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
   },
   openGraph: {
     title: "Qz-loop — Don't Fight The Doomscroll. Weaponize It for Your Exam.",
@@ -48,8 +48,8 @@ export default function RootLayout({
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
       <head>
-        <link rel="icon" href="/logo.jpg" type="image/jpeg" />
-        <link rel="apple-touch-icon" href="/logo.jpg" />
+        <link rel="icon" href="/logo.png" type="image/png" />
+        <link rel="apple-touch-icon" href="/logo.png" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
@@ -74,7 +74,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="bg-[#07090e] font-sans text-slate-100 antialiased min-h-screen flex flex-col w-full selection:bg-purple-500/30 selection:text-white">
+      <body className="bg-background font-sans text-on-background antialiased min-h-screen flex flex-col w-full selection:bg-purple-500/30 selection:text-white">
         <AuthSync />
         <AppLayoutWrapper>{children}</AppLayoutWrapper>
       </body>

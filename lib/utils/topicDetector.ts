@@ -234,6 +234,15 @@ const TOPIC_RULES: PatternRule[] = [
     syllabusTag: "Economy · Indian Economy & Budget",
     weight: 9,
   },
+
+  // --- General Hindi (SSC GD / State Exams) ---
+  {
+    regex: /(संधि|संधि-विच्छेद|समास|पर्यायवाची|विलोम|मुहावरा|मुहावरे|लोकोक्ति|अलंकार|उपसर्ग|प्रत्यय|तत्सम|तद्भव|वर्तनी|वाक्यांश|संज्ञा|सर्वनाम|विशेषण|क्रिया|कारक|छंद|रस|\bsandhi\b|\bsamas\b|\bmuhavare\b|\bvilom\b|\bparyayvachi\b|\balankar\b)/i,
+    subjectSlug: "hindi",
+    topic: "सामान्य हिन्दी व्याकरण एवं शब्दावली",
+    syllabusTag: "Hindi · Grammar & Vocabulary",
+    weight: 10,
+  },
 ];
 
 const PYQ_REGEX = /(?:SSC\s*(?:CGL|CHSL|MTS|CPO)|RRB\s*(?:NTPC|GROUP\s*D|JE)|NEET(?:\s*UG)?|JEE(?:\s*MAIN|\s*ADV)?|UPSC(?:\s*CSE|\s*CSAT)?|CDS|NDA|IBPS(?:\s*PO|\s*CLERK)?|UP\s*POLICE|BPSC|UPPSC)\s*(?:[-–/]\s*)?(?:20\d\d|19\d\d)?(?:\s*Tier\s*[12])?/i;

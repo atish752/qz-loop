@@ -188,10 +188,11 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
     }
   }, [initialAnswerRecord]);
 
-  // Social interactions (Likes, Comments count, Saved status)
+  // Social interactions (Likes, Comments count, Unique Shares count, Saved status)
   const [isLiked, setIsLiked] = useState<boolean>(false);
   const [likesCount, setLikesCount] = useState<number>(0);
   const [commentsCount, setCommentsCount] = useState<number>(0);
+  const [sharesCount, setSharesCount] = useState<number>(question.share_count || 0);
   const [isSaved, setIsSaved] = useState<boolean>(Boolean(isSavedExternal));
   const [isFollowing, setIsFollowing] = useState<boolean>(false);
   const [avatarError, setAvatarError] = useState<boolean>(false);
@@ -660,7 +661,41 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
     }
   };
 
+  const recordUniqueQuestionShare = () => {
+    try {
+      const uid =
+        typeof window !== "undefined"
+          ? localStorage.getItem("qz_user_id") || "guest"
+          : "guest";
+      const storageKey = "qz_shared_questions_v1";
+      let alreadySharedLocal = false;
+      if (typeof window !== "undefined") {
+        try {
+          const parsed: string[] = JSON.parse(localStorage.getItem(storageKey) || "[]");
+          alreadySharedLocal = parsed.includes(`${uid}:${question.id}`);
+          if (!alreadySharedLocal) {
+            localStorage.setItem(storageKey, JSON.stringify([...parsed, `${uid}:${question.id}`]));
+            setSharesCount((prev) => Math.max(1, prev + 1));
+          }
+        } catch {}
+      }
+      fetch("/api/questions/share", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ questionId: question.id, userId: uid }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.success && typeof data.share_count === "number") {
+            setSharesCount(data.share_count);
+          }
+        })
+        .catch(() => {});
+    } catch {}
+  };
+
   const handleDirectWhatsAppShare = () => {
+    recordUniqueQuestionShare();
     const scoring = getExamScoringRule(question.examination_id || "exam-ssc-cgl");
     const challengeText = formatWhatsAppChallenge({
       question,
@@ -886,7 +921,7 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
       </div>
 
       {/* 2. Main Question Card Body + Floating Action Bar on the Right */}
-      <div className="relative flex-1 flex flex-col justify-center pt-2 pb-24 pr-16 sm:pr-20 min-h-0 overflow-hidden">
+      <div className="relative flex-1 flex flex-col justify-center pt-2 pb-24 min-h-0 overflow-hidden">
 
         {/* Prominent Repeat Question Badge if resurfaced via Spaced Repetition (Auto-hides in 4s to uncover question) */}
         {question.is_repeat && showRepeatBadge && (
@@ -918,6 +953,8 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
             <div
               data-reel-scrollable="true"
               className={`overflow-y-auto overscroll-contain no-scrollbar py-2 my-auto flex flex-col justify-center ${
+                qLen > 140 || showOptions || isAnswered ? "pr-16 sm:pr-20" : "pr-1"
+              } ${
                 showOptions || isAnswered
                   ? "max-h-[34vh] mb-2"
                   : "flex-1 min-h-[36vh] mb-3"
@@ -936,7 +973,7 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
 
         {/* Options Stack (Shown when user taps Answer & Learn) */}
         {showOptions && (
-          <div className="shrink-0 flex flex-col gap-1.5 pb-44 sm:pb-48">
+          <div className="shrink-0 flex flex-col gap-1.5 pb-44 sm:pb-48 pr-16 sm:pr-20">
             <div
               data-reel-scrollable="true"
               className="w-full flex flex-col gap-2 animate-in fade-in duration-200 max-h-[38vh] overflow-y-auto overscroll-contain no-scrollbar"
@@ -1116,6 +1153,7 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
           {/* Share / Friends Button (Vibrant Green) */}
           <button
             onClick={() => {
+              recordUniqueQuestionShare();
               if (onOpenShareModal) {
                 onOpenShareModal(question);
               } else {
@@ -1128,7 +1166,9 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-emerald-500/15 text-emerald-500 hover:text-emerald-400 hover:bg-emerald-500/25 flex items-center justify-center transition-all shadow-sm">
               <span className="material-symbols-outlined text-[20px] sm:text-[22px] text-emerald-500">send</span>
             </div>
-            <span className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">Share</span>
+            <span className="text-[10px] sm:text-[11px] font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+              {sharesCount > 0 ? `Share · ${sharesCount}` : "Share"}
+            </span>
           </button>
 
           {/* Instagram-Style Bookmark / Collection Button */}

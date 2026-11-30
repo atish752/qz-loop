@@ -108,27 +108,33 @@ export default function DataSafetyPage() {
                 <tbody className="divide-y divide-white/5 text-slate-300">
                   <tr>
                     <td className="py-3 pr-4 font-bold text-white">Personal Info</td>
-                    <td className="py-3 px-4">Name, Email Address, Profile Photo, @username</td>
+                    <td className="py-3 px-4">Name, Email Address, @username, Profile Avatar URL</td>
                     <td className="py-3 px-4">App functionality, Account authentication, Profile sync</td>
-                    <td className="py-3 pl-4 text-emerald-400">Required for Quiz Loop</td>
+                    <td className="py-3 pl-4 text-emerald-400">Optional (4 guest MCQs free; required for sync/social)</td>
                   </tr>
                   <tr>
                     <td className="py-3 pr-4 font-bold text-white">App Activity</td>
-                    <td className="py-3 px-4">Question attempts, Selected options, Response time, Daily streak</td>
-                    <td className="py-3 px-4">Spaced repetition reviews, 70% streak rule, Mistake Vault</td>
+                    <td className="py-3 px-4">Question attempts, Selected options, Response time, Daily streak, Moderation blocks</td>
+                    <td className="py-3 px-4">Spaced repetition reviews, 70% streak rule, Mistake Vault, Safety</td>
                     <td className="py-3 pl-4 text-purple-300">App functionality</td>
                   </tr>
                   <tr>
                     <td className="py-3 pr-4 font-bold text-white">User-Generated Content</td>
-                    <td className="py-3 px-4">MCQs created, Explanations, Question comments</td>
-                    <td className="py-3 px-4">Community practice library, Doubt clearing</td>
+                    <td className="py-3 px-4">MCQs created, Explanations, Question comments, Abuse reports</td>
+                    <td className="py-3 px-4">Community practice library, Doubt clearing, Safety moderation</td>
                     <td className="py-3 pl-4 text-slate-400">Optional</td>
                   </tr>
                   <tr>
-                    <td className="py-3 pr-4 font-bold text-white">Diagnostics</td>
-                    <td className="py-3 px-4">Crash logs, Performance diagnostics</td>
-                    <td className="py-3 px-4">Crash mitigation, Memory leak prevention</td>
-                    <td className="py-3 pl-4 text-slate-400">Automatic / Anonymized</td>
+                    <td className="py-3 pr-4 font-bold text-white">Messages (In-App Peer Challenges)</td>
+                    <td className="py-3 px-4">Peer MCQ challenges &amp; emoji reactions between connected study partners</td>
+                    <td className="py-3 px-4">App functionality (Study Partner challenges)</td>
+                    <td className="py-3 pl-4 text-slate-400">Optional</td>
+                  </tr>
+                  <tr>
+                    <td className="py-3 pr-4 font-bold text-white">Device / App IDs &amp; Install Referrer</td>
+                    <td className="py-3 px-4">Salted SHA-256 hash of Android App Set ID (SCOPE_DEVELOPER) &amp; Play Install Referrer code</td>
+                    <td className="py-3 px-4">Fraud prevention (single-device referral reward integrity)</td>
+                    <td className="py-3 pl-4 text-slate-400">Anti-fraud only (Never used for ads)</td>
                   </tr>
                 </tbody>
               </table>
@@ -145,10 +151,19 @@ export default function DataSafetyPage() {
                 <strong>Data Encryption:</strong> All data is securely transferred over HTTPS with TLS 1.3 protocol.
               </li>
               <li>
-                <strong>Storage Security:</strong> Stored on ISO-27001 and SOC 2 Type II compliant cloud infrastructure with row-level security (RLS) enforcement.
+                <strong>On-Device Camera OCR &amp; Translation:</strong> Textbook scanning runs locally on-device using Google ML Kit; raw textbook photos are not uploaded. Non-PII question text may be sent to translation gateways only when EN/HI switching is used.
               </li>
               <li>
-                <strong>Data Retention:</strong> Data is retained only as long as you maintain an active account. Inactive accounts can be pruned upon request.
+                <strong>Storage Security:</strong> Stored on ISO-27001 and SOC 2 Type II compliant Supabase infrastructure with PostgreSQL Row-Level Security (RLS) enforcement.
+              </li>
+              <li>
+                <strong>Data Retention &amp; Deletion (Within 48 Hours):</strong> Users can permanently delete their account and all data immediately via <em>Profile → PLAY STORE &amp; DATA PRIVACY COMPLIANCE (DPDP ACT 2023) → Delete Account &amp; All Personal Data</em> or by emailing <strong>atish2k22@gmail.com</strong> (handled within 48 hours).
+              </li>
+              <li>
+                <strong>UGC Moderation &amp; Safety (13+):</strong> Community questions, comments, profiles &amp; peer chats enforce Guidelines acceptance and provide in-app Report + Block User + Unblock controls (24-hour moderation SLA).
+              </li>
+              <li>
+                <strong>Study Notifications (Optional):</strong> Android notification permission (`POST_NOTIFICATIONS`) is requested contextually only for optional study recall &amp; friend goal reminders without exact-alarm permissions.
               </li>
             </ul>
           </section>

@@ -3,10 +3,14 @@
 import React, { useState, useEffect } from "react";
 import { LeaderboardEntry } from "@/types/database";
 import { TopHeader } from "../layout/TopHeader";
+import { getExamCountdown } from "@/lib/utils/examDates";
 
 export const LeaderboardView: React.FC = () => {
-  const [period, setPeriod] = useState<"weekly" | "monthly">("weekly");
+  // Selected Exam is DEFAULT, alongside Overall All-Exam Qz-loop view (Monthly-only)
+  const [scope, setScope] = useState<"exam" | "overall">("exam");
+  const [activeExamId, setActiveExamId] = useState<string>("exam-neet-ug");
   const [standings, setStandings] = useState<LeaderboardEntry[]>([]);
+  const [showRulesModal, setShowRulesModal] = useState<boolean>(false);
   const [scoringRule, setScoringRule] = useState<{
     formula: string;
     description: string;
@@ -14,25 +18,62 @@ export const LeaderboardView: React.FC = () => {
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
+    const readSelectedExam = () => {
+      if (typeof window === "undefined") return;
+      let resolved =
+        localStorage.getItem("qz_target_exam") ||
+        localStorage.getItem("qz_last_exam") ||
+        "";
+      if (!resolved) {
+        try {
+          const authStr = localStorage.getItem("qz_auth_user");
+          if (authStr) {
+            const parsed = JSON.parse(authStr);
+            if (parsed?.preferred_examination_id) {
+              resolved = parsed.preferred_examination_id;
+            }
+          }
+        } catch {}
+      }
+      setActiveExamId(resolved || "exam-neet-ug");
+    };
+
+    readSelectedExam();
+    window.addEventListener("qz_exam_changed", readSelectedExam);
+    window.addEventListener("qz_auth_changed", readSelectedExam);
+    return () => {
+      window.removeEventListener("qz_exam_changed", readSelectedExam);
+      window.removeEventListener("qz_auth_changed", readSelectedExam);
+    };
+  }, []);
+
+  useEffect(() => {
     setIsLoading(true);
     const uid = typeof window !== "undefined" ? localStorage.getItem("qz_user_id") : null;
-    const url = uid
-      ? `/api/leaderboard?period=${period}&userId=${encodeURIComponent(uid)}`
-      : `/api/leaderboard?period=${period}`;
-    fetch(url)
+    const params = new URLSearchParams({
+      period: "monthly",
+      scope,
+      examId: activeExamId,
+    });
+    if (uid) params.set("userId", uid);
+
+    fetch(`/api/leaderboard?${params.toString()}`)
       .then((res) => res.json())
       .then((data) => {
         if (data.success) {
-          setStandings(data.standings);
-          setScoringRule(data.scoringRule);
+          setStandings(data.standings || []);
+          setScoringRule(data.scoringRule || null);
         }
       })
       .catch(() => {})
       .finally(() => setIsLoading(false));
-  }, [period]);
+  }, [scope, activeExamId]);
 
+  const countdown = getExamCountdown(activeExamId);
   const qualifiedStandings = standings.filter((s) => s.is_qualified !== false);
-  const unqualifiedCurrentUser = standings.find((s) => s.is_current_user && s.is_qualified === false);
+  const unqualifiedCurrentUser = standings.find(
+    (s) => s.is_current_user && s.is_qualified === false
+  );
   const top3 = qualifiedStandings.slice(0, 3);
   const remainder = qualifiedStandings.slice(3);
 
@@ -40,120 +81,130 @@ export const LeaderboardView: React.FC = () => {
 
   return (
     <div className="flex flex-col min-h-screen pb-24">
-      <TopHeader currentTab="leaderboard" streakDays={14} activeExamName="NEET UG (Medical Entrance)" />
+      <TopHeader
+        currentTab="leaderboard"
+        streakDays={0}
+        activeExamName={countdown.examDisplayName}
+      />
 
       <div className="flex flex-col w-full px-4 pt-3 pb-6">
         {/* Title & Live Badge */}
         <div className="flex flex-col gap-1 pb-3">
           <div className="flex items-center justify-between">
-            <h1 className="font-headline-lg-mobile text-headline-lg-mobile font-bold text-on-surface">
-              {period === "weekly" ? "Weekly Standings" : "Monthly Standings"}
+            <h1 className="font-headline-lg-mobile text-headline-lg-mobile font-extrabold text-on-surface">
+              {scope === "overall"
+                ? "Overall Monthly Rank"
+                : `${countdown.examShortName} Monthly Standings`}
             </h1>
-            <span className="flex items-center gap-1 font-label-sm text-label-sm text-tertiary-container bg-surface-container-high px-2.5 py-1 rounded-full font-bold">
-              <span className="material-symbols-outlined text-[14px]">bolt</span>
-              Live Cycle
-            </span>
+            <button
+              type="button"
+              onClick={() => setShowRulesModal((v) => !v)}
+              className="flex items-center gap-1 font-label-sm text-label-sm text-tertiary-container bg-surface-container-high px-2.5 py-1 rounded-full font-bold hover:opacity-90"
+            >
+              <span className="material-symbols-outlined text-[14px]">info</span>
+              <span>Monthly · Resets 1st</span>
+            </button>
           </div>
           <p className="font-body-sm text-body-sm text-secondary">
-            NEET UG Practice Sprint • Verified Aspirant Solves • Real-time Rank
+            {scope === "overall"
+              ? "All aspirants combined across every examination on Qz-loop"
+              : `${countdown.examDisplayName} · Calendar month resets on 1st (IST)`}
           </p>
         </div>
 
-        {/* Tab Toggle: This Week | This Month */}
-        <div className="flex items-center p-1 bg-surface-container-high rounded-xl gap-1 mb-3">
+        {/* Two-Part Scope Toggle: [ Selected Exam (DEFAULT) | Overall Qz-loop ] */}
+        <div className="flex items-center p-1 bg-surface-container-high rounded-2xl gap-1 mb-2.5 border border-outline-variant/40">
           <button
-            onClick={() => setPeriod("weekly")}
-            className={`flex-1 py-1.5 rounded-lg font-label-md text-label-md text-center transition-all ${
-              period === "weekly"
-                ? "bg-primary-container text-on-primary shadow-sm font-bold"
-                : "text-secondary hover:text-on-surface"
+            onClick={() => setScope("exam")}
+            className={`flex-1 py-2 px-2 rounded-xl font-label-md text-label-md text-center transition-all ${
+              scope === "exam"
+                ? "bg-primary text-on-primary shadow-sm font-extrabold"
+                : "text-secondary hover:text-on-surface font-semibold"
             }`}
           >
-            This Week
+            🎯 {countdown.examShortName} Rank
           </button>
           <button
-            onClick={() => setPeriod("monthly")}
-            className={`flex-1 py-1.5 rounded-lg font-label-md text-label-md text-center transition-all ${
-              period === "monthly"
-                ? "bg-primary-container text-on-primary shadow-sm font-bold"
-                : "text-secondary hover:text-on-surface"
+            onClick={() => setScope("overall")}
+            className={`flex-1 py-2 px-2 rounded-xl font-label-md text-label-md text-center transition-all ${
+              scope === "overall"
+                ? "bg-primary text-on-primary shadow-sm font-extrabold"
+                : "text-secondary hover:text-on-surface font-semibold"
             }`}
           >
-            This Month
+            🌏 Overall Qz-loop
           </button>
         </div>
 
-        {/* Scoring Formula Transparency Note */}
-        {scoringRule && (
-          <div className="p-2.5 rounded-xl bg-surface-container-low border border-surface-container-high/40 text-secondary font-body-sm text-body-sm flex items-start gap-2 mb-3">
+        {/* Scoring Formula Transparency Note & Expandable Rules Box */}
+        {(scoringRule || showRulesModal) && (
+          <div className="p-2.5 rounded-2xl bg-surface-container-low border border-outline-variant/40 text-secondary font-body-sm text-body-sm flex items-start gap-2 mb-3">
             <span className="material-symbols-outlined text-primary text-[18px] shrink-0 mt-0.5">
               info
             </span>
             <div className="flex flex-col">
-              <span className="font-semibold text-on-surface">Deterministic Scoring Formula</span>
-              <span className="text-xs mt-0.5">{scoringRule.formula}</span>
-              <span className="text-[11px] text-secondary mt-0.5">
-                Participation Threshold: 1 verified submitted answer in period required for ranked AIR qualification.
+              <span className="font-bold text-on-surface">Monthly 4-Pillar Points (Resets 1st of Month IST)</span>
+              <span className="text-xs mt-0.5">
+                {scoringRule?.formula ||
+                  "Attempts (+12 correct / +17 fast / -6 wrong) + Uploads (+40, max 10/d) + Shares (+200/phone) + Streaks (+10×day, max 300/d)"}
               </span>
             </div>
           </div>
         )}
 
-        {/* Current User Qualification Status Banner (if not yet reached 20 attempts) */}
+        {/* Current User Qualification Banner */}
         {unqualifiedCurrentUser && (
-          <div className="p-3 rounded-xl bg-primary-fixed/40 border border-primary/20 mb-3 flex items-center justify-between gap-2">
+          <div className="p-3 rounded-2xl bg-primary-fixed/40 border border-primary/25 mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="material-symbols-outlined text-primary text-[20px] shrink-0">flag</span>
               <div className="flex flex-col min-w-0">
                 <span className="font-label-sm text-label-sm font-bold text-on-surface truncate">
-                  Rank Qualification Progress: {unqualifiedCurrentUser.total_attempts} / 20 attempts
+                  Your Score Progress: {unqualifiedCurrentUser.total_attempts} attempts
                 </span>
                 <span className="text-xs text-secondary truncate">
-                  Solve {20 - unqualifiedCurrentUser.total_attempts} more questions to enter the ranked leaderboard!
+                  Solve questions in Quiz Loop to climb into the Top 10!
                 </span>
               </div>
             </div>
-            <span className="px-2 py-0.5 rounded-full bg-primary text-on-primary font-bold text-[11px] shrink-0">
-              {Math.round((unqualifiedCurrentUser.total_attempts / 20) * 100)}%
-            </span>
           </div>
         )}
 
-        {/* Loading Spinner */}
         {isLoading ? (
           <div className="py-16 flex flex-col items-center justify-center text-center">
             <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin mb-2" />
-            <p className="font-body-sm text-body-sm text-secondary">Calculating ranks from verified attempts...</p>
+            <p className="font-body-sm text-body-sm text-secondary">
+              Calculating live standings across verified attempts...
+            </p>
           </div>
         ) : qualifiedStandings.length === 0 ? (
-          /* Empty state when no learners qualify */
-          <div className="my-8 p-6 rounded-2xl bg-surface-container-low text-center flex flex-col items-center gap-3 border border-surface-container-high/40">
+          <div className="my-8 p-6 rounded-2xl bg-surface-container-low text-center flex flex-col items-center gap-3 border border-outline-variant/40">
             <span className="material-symbols-outlined text-[40px] text-tertiary">military_tech</span>
-            <h3 className="font-headline-sm text-headline-sm font-bold text-on-surface">No Qualified Aspirants Yet</h3>
+            <h3 className="font-headline-sm text-headline-sm font-bold text-on-surface">
+              No Ranked Aspirants Yet
+            </h3>
             <p className="font-body-md text-body-md text-secondary max-w-xs">
-              Complete practice questions during this {period === "weekly" ? "week" : "month"} to earn your AIR Rank #1!
+              Solve, upload MCQs, or invite friends this month to claim Rank #1!
             </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-2 mb-3">
+          <div className="flex flex-col gap-2.5 mb-3">
             {/* Top 3 Podium Cards */}
             {top3.map((entry, idx) => (
               <div
                 key={entry.user_id}
-                className={`flex items-center justify-between p-3.5 rounded-xl shadow-xs border transition-transform ${
+                className={`flex items-center justify-between p-3.5 rounded-2xl border transition-transform ${
                   entry.is_current_user
-                    ? "bg-primary-fixed/30 border-primary/40 ring-1 ring-primary/40"
-                    : "bg-surface-container-low border-surface-container-high/40"
+                    ? "bg-primary-fixed/30 border-primary/50 ring-1 ring-primary/40"
+                    : "bg-surface-container-lowest border-outline-variant/50"
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-surface-container-highest flex items-center justify-center font-headline-sm text-headline-sm shrink-0 shadow-xs">
+                  <div className="w-10 h-10 rounded-full bg-surface-container-high flex items-center justify-center text-xl shrink-0">
                     {medalEmojis[idx]}
                   </div>
-
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5 truncate">
-                      <span className="font-label-lg text-label-lg text-on-surface truncate">
+                      <span className="font-label-lg text-label-lg font-extrabold text-on-surface truncate">
                         {entry.display_name}
                       </span>
                       {entry.username && (
@@ -162,29 +213,30 @@ export const LeaderboardView: React.FC = () => {
                         </span>
                       )}
                       {entry.is_current_user && (
-                        <span className="px-1.5 py-0.2 rounded bg-primary text-on-primary font-label-sm text-label-sm font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-label-sm text-[10px] font-bold">
                           YOU
                         </span>
                       )}
-                      <span className="material-symbols-outlined text-primary text-[16px] shrink-0">
-                        verified
-                      </span>
                     </div>
-
-                    <div className="flex items-center gap-1.5 font-body-sm text-body-sm text-secondary flex-wrap">
-                      <span className="font-bold text-on-surface">AIR #{entry.rank}</span>
+                    <span className="text-[11px] font-semibold text-primary truncate">
+                      {entry.target_exam || countdown.examShortName} · 📝 {entry.questions_posted || 0} Uploaded · 📲 {entry.app_shares_count || 0} Shares
+                    </span>
+                    <div className="flex items-center gap-1.5 font-body-sm text-body-sm text-secondary flex-wrap mt-0.5">
+                      <span className="font-bold text-on-surface">#{entry.rank}</span>
                       <span>•</span>
-                      <span>{entry.total_attempts} solves</span>
+                      <span>{entry.total_attempts} solved</span>
                       <span>•</span>
-                      <span>{entry.correct_count} correct ({entry.accuracy_percentage}%)</span>
+                      <span>{entry.accuracy_percentage}% Acc</span>
                       <span>•</span>
-                      <span>{entry.avg_time_seconds}s avg</span>
+                      <span>{entry.avg_time_seconds > 0 ? `${entry.avg_time_seconds}s avg` : "—"}</span>
+                      <span>•</span>
+                      <span>🔥 {entry.streak_days}d</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex flex-col items-end shrink-0 pl-2">
-                  <span className="font-headline-md text-headline-md text-primary font-bold">
+                  <span className="font-headline-md text-headline-md text-primary font-extrabold">
                     {entry.score.toLocaleString()}
                   </span>
                   <span className="font-label-sm text-label-sm text-secondary font-semibold">
@@ -194,24 +246,23 @@ export const LeaderboardView: React.FC = () => {
               </div>
             ))}
 
-            {/* Remaining Ranked Students (AIR 4+) */}
+            {/* Remainder */}
             {remainder.map((entry) => (
               <div
                 key={entry.user_id}
-                className={`flex items-center justify-between p-3 rounded-xl border ${
+                className={`flex items-center justify-between p-3 rounded-2xl border ${
                   entry.is_current_user
-                    ? "bg-primary-fixed/30 border-primary/40 ring-1 ring-primary/40"
-                    : "bg-surface-container-low border-surface-container-high/40"
+                    ? "bg-primary-fixed/30 border-primary/50 ring-1 ring-primary/40"
+                    : "bg-surface-container-lowest border-outline-variant/40"
                 }`}
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-8 h-8 rounded-full bg-surface-container flex items-center justify-center font-label-md text-label-md font-bold text-secondary shrink-0">
                     #{entry.rank}
                   </div>
-
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5 truncate">
-                      <span className="font-label-md text-label-md text-on-surface truncate font-semibold">
+                      <span className="font-label-md text-label-md text-on-surface truncate font-bold">
                         {entry.display_name}
                       </span>
                       {entry.username && (
@@ -220,19 +271,22 @@ export const LeaderboardView: React.FC = () => {
                         </span>
                       )}
                       {entry.is_current_user && (
-                        <span className="px-1.5 py-0.2 rounded bg-primary text-on-primary font-label-sm text-label-sm font-bold">
+                        <span className="px-1.5 py-0.5 rounded bg-primary text-on-primary font-label-sm text-[10px] font-bold">
                           YOU
                         </span>
                       )}
                     </div>
+                    <span className="text-[11px] font-semibold text-primary truncate">
+                      {entry.target_exam || countdown.examShortName} · 📝 {entry.questions_posted || 0} Uploaded · 📲 {entry.app_shares_count || 0} Shares
+                    </span>
                     <span className="font-body-sm text-body-sm text-secondary truncate">
-                      {entry.total_attempts} attempts · {entry.correct_count} correct ({entry.accuracy_percentage}%) · {entry.avg_time_seconds}s avg
+                      {entry.total_attempts} solved · {entry.accuracy_percentage}% Acc ·{" "}
+                      {entry.avg_time_seconds > 0 ? `${entry.avg_time_seconds}s avg` : "—"} · 🔥 {entry.streak_days}d
                     </span>
                   </div>
                 </div>
-
                 <div className="flex flex-col items-end shrink-0 pl-2">
-                  <span className="font-label-lg text-label-lg text-on-surface font-bold">
+                  <span className="font-label-lg text-label-lg text-on-surface font-extrabold">
                     {entry.score.toLocaleString()}
                   </span>
                   <span className="font-label-sm text-label-sm text-secondary">PTS</span>

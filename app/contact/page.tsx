@@ -151,7 +151,7 @@ export default function ContactPage() {
               <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
               <div>
                 <strong className="text-white block mb-0.5">Method 1: In-App Instant Deletion</strong>
-                Open the Qz-loop mobile app &gt; navigate to Profile tab &gt; Settings &gt; Data &amp; Privacy &gt; tap &quot;Delete Account &amp; Erase Data&quot;. This immediately triggers secure deletion.
+                Open the Qz-loop mobile app &gt; navigate to Profile tab &gt; PLAY STORE &amp; DATA PRIVACY COMPLIANCE (DPDP ACT 2023) &gt; tap &quot;Delete Account &amp; All Personal Data&quot;. This immediately triggers complete cloud and local erasure.
               </div>
             </div>
 
@@ -187,8 +187,8 @@ export default function ContactPage() {
         <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 flex items-center gap-4 text-xs text-slate-400">
           <Clock className="w-5 h-5 text-purple-400 shrink-0" />
           <div>
-            <strong className="text-white block">SLA Commitment</strong>
-            DPDP grievance requests are acknowledged within 48 hours and resolved with verified data erasure within 7 business days.
+            <strong className="text-white block">SLA Commitment (Within 48 Hours)</strong>
+            DPDP grievance and data deletion requests are acknowledged and resolved with verified erasure within 48 hours by THE RIGHT CLICK IN.
           </div>
         </div>
       </main>

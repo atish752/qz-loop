@@ -51,13 +51,13 @@ export default function SharedQuestionPage({ params }: SharedQuestionPageProps) 
 
   return (
     <div className="flex flex-col min-h-screen pb-24">
-      <TopHeader currentTab="loop" streakDays={14} activeExamName="NEET UG (Medical Entrance)" />
+      <TopHeader currentTab="loop" streakDays={0} activeExamName="Qz-loop Practice" />
 
       <main className="flex-1 flex flex-col w-full max-w-[480px] mx-auto px-4 pt-4">
         {/* Breadcrumb & Navigation */}
         <div className="flex items-center justify-between mb-3">
           <Link
-            href="/loop"
+            href="/"
             className="flex items-center gap-1 text-primary font-label-md text-label-md font-semibold hover:underline"
           >
             <span className="material-symbols-outlined text-[18px]">arrow_back</span>
@@ -83,10 +83,10 @@ export default function SharedQuestionPage({ params }: SharedQuestionPageProps) 
             <p className="font-headline-sm text-headline-sm font-bold text-on-surface">Question Unavailable</p>
             <p className="font-body-sm text-body-sm text-secondary">{error}</p>
             <Link
-              href="/loop"
+              href="/"
               className="mt-2 px-5 py-2.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md font-bold shadow-sm"
             >
-              Go to Qz Loop Practice Feed
+              Go to Qz Loop Home
             </Link>
           </div>
         )}
@@ -112,11 +112,11 @@ export default function SharedQuestionPage({ params }: SharedQuestionPageProps) 
                   Ready for more questions?
                 </span>
                 <span className="font-body-sm text-body-sm text-secondary truncate">
-                  Practice with infinite Reels scroll for NEET UG
+                  Practice with interactive MCQ Reels across all 10 competitive exams
                 </span>
               </div>
               <Link
-                href="/loop"
+                href="/"
                 className="px-4 py-2.5 rounded-xl bg-primary text-on-primary font-label-md text-label-md font-bold shrink-0 shadow-xs hover:bg-primary-container active:scale-95 transition-all flex items-center gap-1"
               >
                 <span>Enter Qz Loop</span>

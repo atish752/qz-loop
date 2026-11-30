@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
 import { Question, Examination, UserProfile, FriendUser, RepeatInterval } from "@/types/database";
 import { QuestionReelCard, AnswerRecord } from "./QuestionReelCard";
 import { StudyChatModal } from "./StudyChatModal";
@@ -46,6 +47,7 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
   const [currentExamId, setCurrentExamId] = useState<string>("exam-neet-ug");
   const [exams, setExams] = useState<Examination[]>(initialExams);
   const [user, setUser] = useState<UserProfile | null>(null);
+  const [authoredQuestions, setAuthoredQuestions] = useState<Question[]>([]);
   const [showExamModal, setShowExamModal] = useState<boolean>(false);
 
   // Reel Feed State: resumes exact question list & index if returning from another tab
@@ -137,6 +139,8 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
   const [activeReportQuestionId, setActiveReportQuestionId] = useState<string | null>(null);
   const [activeSuggestionQuestion, setActiveSuggestionQuestion] = useState<Question | null>(null);
   const [savedQuestionIds, setSavedQuestionIds] = useState<Set<string>>(new Set());
+  const [examMarkingMode, setExamMarkingMode] = useState<boolean>(true);
+  const [skippedQuestionIds, setSkippedQuestionIds] = useState<Set<string>>(new Set());
 
   // Handle Escape key to dismiss solution modal
   useEffect(() => {
@@ -314,9 +318,11 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
   useEffect(() => {
     const checkAuthAndLoad = () => {
       if (typeof window !== "undefined") {
-        localStorage.setItem("qz_target_exam", "exam-neet-ug");
-        localStorage.setItem("qz_last_exam", "exam-neet-ug");
-        setCurrentExamId("exam-neet-ug");
+        const storedExam =
+          localStorage.getItem("qz_target_exam") ||
+          localStorage.getItem("qz_last_exam") ||
+          "exam-neet-ug";
+        setCurrentExamId(storedExam);
 
         const savedLang = localStorage.getItem("qz_quiz_lang");
         if (savedLang === "hi" || savedLang === "en" || savedLang === "all") {
@@ -333,15 +339,29 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
                 if (data.exams?.length > 0) {
                   setExams(data.exams);
                 }
-                setCurrentExamId("exam-neet-ug");
+                const preferred = data.user.preferred_examination_id || storedExam;
+                if (preferred) {
+                  setCurrentExamId(preferred);
+                  localStorage.setItem("qz_target_exam", preferred);
+                  localStorage.setItem("qz_last_exam", preferred);
+                }
                 if (!savedLang && data.user?.language_preference) {
                   setQuizLanguage(data.user.language_preference);
                 }
               }
             })
             .catch(() => {});
+          fetch(`/api/questions/author?authorId=${encodeURIComponent(uid)}`)
+            .then((res) => res.json())
+            .then((data) => {
+              if (data.success && Array.isArray(data.questions)) {
+                setAuthoredQuestions(data.questions);
+              }
+            })
+            .catch(() => {});
         } else {
           setUser(null);
+          setAuthoredQuestions([]);
           fetch("/api/profile")
             .then((res) => res.json())
             .then((data) => {
@@ -400,6 +420,7 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
       setIsStarted(false);
       setCurrentIndex(0);
       setQuestions([]);
+      setSkippedQuestionIds(new Set());
       setShowSolutionModal(false);
       setSolutionQuestionId(null);
       if (typeof window !== "undefined") {
@@ -650,6 +671,7 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
       sessionStorage.removeItem("qz_loop_cached_questions");
       sessionStorage.removeItem("qz_loop_active_question_id");
     }
+    setSkippedQuestionIds(new Set());
     setIsStarted(true);
     loadFeedQuestions(selectedSubjects, currentExamId, quizLanguage, true);
   };
@@ -925,6 +947,12 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
       }
       return next;
     });
+    setSkippedQuestionIds((prev) => {
+      if (!prev.has(result.questionId)) return prev;
+      const next = new Set(prev);
+      next.delete(result.questionId);
+      return next;
+    });
     setActiveAnswerStatus((prev) => ({
       ...prev,
       isAnswered: true,
@@ -1029,13 +1057,80 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
           {/* Prominent Start CTA Button at the Very Top Side (Above Select Subject Flow) */}
           <button
             onClick={handleStartLoop}
-            className="w-full h-14 rounded-2xl bg-gradient-to-r from-primary to-primary-container text-on-primary font-bold text-base shadow-lg hover:shadow-xl active:scale-[0.99] transition-all flex items-center justify-center gap-2 group mb-5"
+            className="w-full h-14 rounded-2xl bg-gradient-to-r from-primary to-primary-container text-on-primary font-bold text-base shadow-lg hover:shadow-xl active:scale-[0.99] transition-all flex items-center justify-center gap-2 group mb-4"
           >
             <span className="material-symbols-outlined text-[24px] transition-transform group-hover:scale-125">
               play_circle
             </span>
             <span>{t.startQuiz}</span>
           </button>
+
+          {/* Hero Create / Upload MCQ CTA (High Retention + Easy Discovery) */}
+          <Link
+            href="/create"
+            className="w-full p-4 rounded-2xl bg-gradient-to-br from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-lg hover:shadow-xl active:scale-[0.99] transition-all flex items-center justify-between gap-3 mb-3.5 group"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[24px] text-white">add_circle</span>
+              </div>
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm sm:text-base font-extrabold tracking-tight truncate">
+                  {lang === "hi" ? "नया प्रश्न अपलोड करें / बनाएं" : "Create & Upload New MCQ"}
+                </span>
+                <span className="text-[11px] text-white/90 font-medium truncate">
+                  {lang === "hi"
+                    ? "कैमरा स्कैन या टाइप करके साझा करें · रैंक बढ़ाएं"
+                    : "Scan photo or type MCQ · Share with all aspirants"}
+                </span>
+              </div>
+            </div>
+            <span className="material-symbols-outlined text-[22px] shrink-0 transition-transform group-hover:translate-x-0.5">
+              arrow_forward_ios
+            </span>
+          </Link>
+
+          {/* Compact My Posted MCQs (Up to 5 Questions Shortcut -> Profile) */}
+          <Link
+            href="/profile"
+            className="w-full p-3.5 rounded-2xl bg-surface-container-low/90 border border-surface-container-high/60 shadow-xs hover:bg-surface-container transition-all flex flex-col gap-2 mb-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="material-symbols-outlined text-primary text-[18px]">fact_check</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-on-surface">
+                  {lang === "hi" ? "मेरे पोस्ट किए गए प्रश्न" : "My Posted MCQs"} ({authoredQuestions.length})
+                </span>
+              </div>
+              <span className="text-[11px] font-bold text-primary flex items-center gap-0.5">
+                {lang === "hi" ? "सभी देखें / एडिट" : "Manage / Delete"}
+                <span className="material-symbols-outlined text-[14px]">chevron_right</span>
+              </span>
+            </div>
+            {authoredQuestions.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                {authoredQuestions.slice(0, 5).map((aq, i) => (
+                  <div
+                    key={aq.id}
+                    className="px-2.5 py-1.5 rounded-xl bg-surface-container-lowest/80 border border-surface-container-high/40 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <span className="text-on-surface font-medium truncate">
+                      {i + 1}. {aq.question_text}
+                    </span>
+                    <span className="text-[10px] font-bold text-primary shrink-0">
+                      {aq.total_attempts || 0} att
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[11px] text-secondary">
+                {lang === "hi"
+                  ? "अभी तक कोई प्रश्न नहीं जोड़ा गया है। पहला MCQ पोस्ट करने के लिए ऊपर टैप करें!"
+                  : "Post MCQs to see your recent 5 uploads here with live student attempts."}
+              </p>
+            )}
+          </Link>
 
           {/* Subject Flow Multi-Selector - Dynamically mapped to student's chosen exam */}
           {(() => {
@@ -1248,6 +1343,46 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
         </div>
       )}
 
+      {/* Real-Exam Negative-Marking & Skip Net Score Pill (Aspirant Mode) */}
+      {isStarted && questions.length > 0 && (() => {
+        const rule = getExamScoringRule(currentExamId);
+        const records = Object.values(answeredRecords);
+        const corr = records.filter((r) => r.isCorrect).length;
+        const wrong = records.filter((r) => !r.isCorrect).length;
+        const net = Number((corr * rule.marksPerCorrect - wrong * rule.penaltyPerWrong).toFixed(2));
+        return (
+          <div className="w-full max-w-[480px] mx-auto px-3.5 pt-1.5 pb-1 bg-surface-container-low/80 border-b border-surface-container-high/40 flex items-center justify-between gap-2 shrink-0 z-30">
+            <button
+              type="button"
+              onClick={() => setExamMarkingMode((v) => !v)}
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition-all cursor-pointer ${
+                examMarkingMode
+                  ? "bg-primary/15 text-primary border-primary/40"
+                  : "bg-surface-container text-secondary border-outline-variant/40"
+              }`}
+            >
+              🎯 {rule.shortName} (+{rule.marksPerCorrect}/-{rule.penaltyPerWrong})
+            </button>
+            <div className="text-[10px] font-bold flex items-center gap-2">
+              {examMarkingMode ? (
+                <>
+                  <span className={net >= 0 ? "text-emerald-600 dark:text-emerald-400 font-extrabold" : "text-rose-600 dark:text-rose-400 font-extrabold"}>
+                    {lang === "hi" ? "नेट" : "Net"}: {net >= 0 ? `+${net}` : net}
+                  </span>
+                  <span className="text-secondary">
+                    ✓{corr} ✗{wrong} ⏭{skippedQuestionIds.size}
+                  </span>
+                </>
+              ) : (
+                <span className="text-secondary">
+                  {lang === "hi" ? "नेगेटिव मार्किंग बंद" : "Marking OFF"}
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Main Reel Feed Container */}
       <div
         onTouchStart={handleTouchStart}
@@ -1369,7 +1504,7 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
             className="absolute bottom-16 sm:bottom-16 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 px-3.5 sm:px-4 pb-[max(0.25rem,env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-surface via-surface/98 to-transparent pt-2.5 pointer-events-auto flex flex-col gap-1.5 overscroll-none bottom-controls"
           >
             {!activeAnswerStatus.isAnswerMode && !activeAnswerStatus.isAnswered && !answeredRecords[activeQuestion.id] && (
-              <div className="w-full pr-12 sm:pr-0">
+              <div className="w-full pr-12 sm:pr-0 flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -1389,12 +1524,33 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
                     );
                     setActiveAnswerStatus((prev) => ({ ...prev, isAnswerMode: true }));
                   }}
-                  className="w-full h-11 bg-primary text-on-primary rounded-xl font-label-md text-xs sm:text-sm font-bold shadow-sm hover:bg-primary-container active:scale-[0.99] transition-all flex items-center justify-center gap-1.5 group cursor-pointer"
+                  className="flex-1 h-11 bg-primary text-on-primary rounded-xl font-label-md text-xs sm:text-sm font-bold shadow-sm hover:bg-primary-container active:scale-[0.99] transition-all flex items-center justify-center gap-1.5 group cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-[18px] transition-transform group-hover:scale-110">
                     touch_app
                   </span>
                   <span>{t.answerQuestion || "Answer & Learn"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const qId = activeQuestion.id;
+                    setSkippedQuestionIds((prev) => {
+                      const next = new Set(prev);
+                      next.add(qId);
+                      return next;
+                    });
+                    executeNextQuestion();
+                  }}
+                  className="h-11 px-3 rounded-xl border border-amber-500/50 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-all"
+                  title="Skip without negative marks or -6 penalty"
+                >
+                  <span className="material-symbols-outlined text-[16px]">skip_next</span>
+                  <span>
+                    {lang === "hi"
+                      ? "स्किप (-बचाएं)"
+                      : `Skip (-${getExamScoringRule(currentExamId).penaltyPerWrong})`}
+                  </span>
                 </button>
               </div>
             )}
@@ -1402,22 +1558,39 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
             {activeAnswerStatus.isAnswerMode && !activeAnswerStatus.isAnswered && !answeredRecords[activeQuestion.id] && (
               <div className="w-full pr-12 sm:pr-0">
                 <div className="w-full h-11 px-3 rounded-xl bg-surface-container-high/80 text-secondary border border-surface-container-high flex items-center justify-between text-xs font-semibold">
-                  <span className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-1.5 truncate">
                     <span className="material-symbols-outlined text-[18px] text-primary">touch_app</span>
-                    <span>{(t.answerQuestion || "Answer & Learn") + " · Select Option"}</span>
+                    <span className="truncate">{(t.answerQuestion || "Answer & Learn") + " · Select Option"}</span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      window.dispatchEvent(
-                        new CustomEvent("qz_hide_answer_options", { detail: { questionId: activeQuestion.id } })
-                      );
-                      setActiveAnswerStatus((prev) => ({ ...prev, isAnswerMode: false }));
-                    }}
-                    className="text-[11px] text-primary hover:underline font-bold cursor-pointer"
-                  >
-                    Hide
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const qId = activeQuestion.id;
+                        setSkippedQuestionIds((prev) => {
+                          const next = new Set(prev);
+                          next.add(qId);
+                          return next;
+                        });
+                        executeNextQuestion();
+                      }}
+                      className="text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-800 dark:text-amber-300 font-bold cursor-pointer"
+                    >
+                      {lang === "hi" ? "स्किप" : "Skip"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        window.dispatchEvent(
+                          new CustomEvent("qz_hide_answer_options", { detail: { questionId: activeQuestion.id } })
+                        );
+                        setActiveAnswerStatus((prev) => ({ ...prev, isAnswerMode: false }));
+                      }}
+                      className="text-[11px] text-primary hover:underline font-bold cursor-pointer"
+                    >
+                      Hide
+                    </button>
+                  </div>
                 </div>
               </div>
             )}

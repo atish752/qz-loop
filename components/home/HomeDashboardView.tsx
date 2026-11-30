@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { MatrixStats, UserProfile, HabitSettings, Examination } from "@/types/database";
+import { MatrixStats, UserProfile, HabitSettings, Examination, LeaderboardEntry } from "@/types/database";
 import { TopHeader } from "../layout/TopHeader";
 import { ExamSwitchModal } from "../feed/ExamSwitchModal";
 import { calculateNetScore, getExamScoringRule } from "@/lib/utils/examScoring";
@@ -24,8 +24,28 @@ export const HomeDashboardView: React.FC = () => {
   const [newGoalInput, setNewGoalInput] = useState<number>(25);
   const [targetExamId, setTargetExamId] = useState<string>("exam-neet-ug");
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(false);
+  const [creatorStats, setCreatorStats] = useState<{
+    questionsPosted: number;
+    totalStudentAttempts: number;
+    communityAccuracy: number;
+  }>({ questionsPosted: 0, totalStudentAttempts: 0, communityAccuracy: 0 });
+  const [top3Monthly, setTop3Monthly] = useState<LeaderboardEntry[]>([]);
+  const [showPointsRulesModal, setShowPointsRulesModal] = useState<boolean>(false);
 
   const [refreshCount, setRefreshCount] = useState<number>(0);
+
+  useEffect(() => {
+    const uid = typeof window !== "undefined" ? localStorage.getItem("qz_user_id") : null;
+    const examId = targetExamId || "exam-neet-ug";
+    fetch(`/api/leaderboard?scope=exam&examId=${encodeURIComponent(examId)}${uid ? `&userId=${encodeURIComponent(uid)}` : ""}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.standings)) {
+          setTop3Monthly(data.standings.slice(0, 3));
+        }
+      })
+      .catch(() => {});
+  }, [targetExamId, refreshCount]);
 
   useEffect(() => {
     const handleAttemptSubmitted = () => {
@@ -43,14 +63,11 @@ export const HomeDashboardView: React.FC = () => {
   useEffect(() => {
     const checkAuth = () => {
       if (typeof window !== "undefined") {
-        const storedExam = localStorage.getItem("qz_target_exam") || localStorage.getItem("qz_last_exam");
-        if (storedExam === "exam-neet-ug") {
-          setTargetExamId(storedExam);
-        } else {
-          localStorage.setItem("qz_target_exam", "exam-neet-ug");
-          localStorage.setItem("qz_last_exam", "exam-neet-ug");
-          setTargetExamId("exam-neet-ug");
-        }
+        const storedExam =
+          localStorage.getItem("qz_target_exam") ||
+          localStorage.getItem("qz_last_exam") ||
+          "exam-neet-ug";
+        setTargetExamId(storedExam);
 
         const uid = localStorage.getItem("qz_user_id");
         setIsLoggedIn(Boolean(uid));
@@ -61,7 +78,12 @@ export const HomeDashboardView: React.FC = () => {
           .then((data) => {
             if (data.success && data.user) {
               setUser(data.user);
-              setTargetExamId("exam-neet-ug");
+              const preferred = data.user.preferred_examination_id || storedExam;
+              if (preferred) {
+                setTargetExamId(preferred);
+                localStorage.setItem("qz_target_exam", preferred);
+                localStorage.setItem("qz_last_exam", preferred);
+              }
               if (data.user?.daily_goal) {
                 setNewGoalInput(data.user.daily_goal);
               }
@@ -101,6 +123,39 @@ export const HomeDashboardView: React.FC = () => {
         if (data.success) setHabit(data.settings);
       })
       .catch(() => {});
+
+    if (uid && uid !== "guest") {
+      fetch(`/api/questions/author?authorId=${encodeURIComponent(uid)}`, {
+        headers: { "x-user-id": uid },
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data.success && Array.isArray(data.questions)) {
+            const qs = data.questions;
+            const totalAtt = qs.reduce(
+              (acc: number, q: any) => acc + Number(q.total_attempts || 0),
+              0
+            );
+            const totalCorr = qs.reduce(
+              (acc: number, q: any) => acc + Number(q.correct_attempts || 0),
+              0
+            );
+            setCreatorStats({
+              questionsPosted: qs.length,
+              totalStudentAttempts: totalAtt,
+              communityAccuracy:
+                totalAtt > 0 ? Math.round((totalCorr / totalAtt) * 100) : 0,
+            });
+          }
+        })
+        .catch(() => {});
+    } else {
+      setCreatorStats({
+        questionsPosted: 0,
+        totalStudentAttempts: 0,
+        communityAccuracy: 0,
+      });
+    }
   }, [isLoggedIn, refreshCount]);
 
   const [todaySolvedCount, setTodaySolvedCount] = useState<number>(0);
@@ -236,18 +291,21 @@ export const HomeDashboardView: React.FC = () => {
 
   const handleShare = async () => {
     if (!stats) return;
+    const rawOrigin = typeof window !== "undefined" ? window.location.origin : "";
+    const shareOrigin =
+      rawOrigin && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(rawOrigin) && rawOrigin.startsWith("http")
+        ? rawOrigin
+        : "https://qz-loop.vercel.app/";
     const shareText = `I solved ${stats.total_solved} questions ${
       period === "today" ? "today" : period === "week" ? "this week" : "recently"
-    } with ${stats.accuracy_percentage}% accuracy on Qz Loop! Challenge yourself at ${
-      typeof window !== "undefined" ? window.location.origin : "https://qzloop.app"
-    }`;
+    } with ${stats.accuracy_percentage}% accuracy on Qz Loop! Challenge yourself at ${shareOrigin} or on Android: https://play.google.com/store/apps/details?id=app.qzloop.qz_loop_app`;
 
     if (navigator.share) {
       try {
         await navigator.share({
           title: "My Qz Loop Practice Record",
           text: shareText,
-          url: window.location.origin,
+          url: shareOrigin,
         });
         return;
       } catch {
@@ -359,13 +417,18 @@ export const HomeDashboardView: React.FC = () => {
     reasoning: "psychology",
     english: "spellcheck",
     gk: "public",
+    hindi: "translate",
+    science: "science",
+    domain: "menu_book",
+    "state-gk": "map",
+    "current-affairs": "auto_awesome",
   };
 
   const dailyGoal = habit?.daily_goal || user?.daily_goal || 25;
   const solvedToday = typeof todaySolvedCount === "number" ? todaySolvedCount : 0;
   const currentStreak = isLoggedIn ? (user?.current_streak || 0) : 0;
   const goalProgress = Math.min(100, Math.round((solvedToday / dailyGoal) * 100));
-  const activeExamId = "exam-neet-ug";
+  const activeExamId = targetExamId || "exam-neet-ug";
   const examCountdown = getExamCountdown(activeExamId);
 
   return (
@@ -419,51 +482,86 @@ export const HomeDashboardView: React.FC = () => {
           </div>
         )}
 
-        {/* 1. Hero Dopamine Banner: Direct CTA to Qz Loop with Powerful Exam Countdown */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-primary via-primary-container to-secondary-container p-5 text-on-primary shadow-md mb-4 group">
-          <div className="relative z-10">
-            <div className="flex items-center gap-2 mb-2.5 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider flex items-center gap-1 text-white">
-                <span>🔥</span>
-                <span>{t.infiniteHabitLoop}</span>
-              </span>
-              <span
-                className="px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold text-white/95 flex items-center gap-1.5"
-                title="Target: NEET UG 2027"
-              >
-                <span className="material-symbols-outlined text-[14px]">school</span>
-                <span>Target: {examCountdown.examShortName}</span>
-              </span>
-            </div>
-
-            {/* Large powerful exam target & unlimited practice headline */}
-            <div className="my-2.5">
-              <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white leading-tight drop-shadow-sm">
+        {/* 1. Top-3 Monthly Exam Leaderboard Hero Strip (White Background + Purple Stroke + Circular Avatars) */}
+        <div className="relative overflow-hidden rounded-2xl bg-white border-2 border-[#7C3AED] p-4 text-slate-900 shadow-sm mb-4">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="px-2 py-0.5 rounded-md bg-purple-100 text-[10px] font-black uppercase tracking-wider text-purple-800">
+                  {examCountdown.examShortName} · MONTHLY TOP 3
+                </span>
+                <span className="text-[10px] text-purple-700 font-semibold">
+                  Resets 1st (IST)
+                </span>
+              </div>
+              <h2 className="text-base font-black text-slate-900 mt-1 truncate">
                 {lang === "hi"
-                  ? `आपका लक्ष्य: ${examCountdown.examDisplayName} • अनलिमिटेड अभ्यास करें`
-                  : `Your Target is ${examCountdown.examDisplayName} • Practice Unlimited`}
+                  ? `${examCountdown.examShortName} मासिक टॉप 3`
+                  : `${examCountdown.examShortName} Monthly Top 3`}
               </h2>
-              <p className="text-xs sm:text-sm text-white/90 mt-1 font-medium leading-relaxed max-w-sm">
-                {lang === "hi"
-                  ? `लक्ष्य ${examCountdown.examDisplayName} — असीमित प्रश्नों का अभ्यास करें और अपनी ऑल इंडिया रैंक मजबूत करें।`
-                  : `Targeting ${examCountdown.examDisplayName} · Solve unlimited MCQs, master shortcuts, and dominate your All India Rank.`}
-              </p>
-              <span className="sr-only" aria-hidden="true">{examCountdown.headlineEn}</span>
             </div>
 
-            <div className="pt-2">
-              <Link
-                href="/loop"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-primary font-bold shadow-md hover:bg-white/95 active:scale-95 transition-all text-sm group-hover:shadow-lg"
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                aria-label="How Monthly Points Work"
+                onClick={() => setShowPointsRulesModal(true)}
+                className="w-8 h-8 rounded-full bg-purple-100 hover:bg-purple-200 flex items-center justify-center text-purple-700 transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[20px] text-primary">play_arrow</span>
-                <span>{t.enterQzLoop}</span>
+                <span className="material-symbols-outlined text-[18px]">info</span>
+              </button>
+              <Link
+                href="/leaderboard"
+                className="px-3 py-1.5 rounded-xl bg-[#7C3AED] text-white font-extrabold text-[11px] shadow-sm hover:bg-[#6D28D9] transition-all whitespace-nowrap"
+              >
+                {lang === "hi" ? "लीडरबोर्ड देखें" : "View Leaderboard"}
               </Link>
             </div>
           </div>
-          {/* Aesthetic background glow & watermark */}
-          <div className="absolute -right-4 -bottom-6 text-white/10 select-none pointer-events-none">
-            <span className="material-symbols-outlined text-[130px]">all_inclusive</span>
+
+          <div className="grid grid-cols-3 gap-2">
+            {[0, 1, 2].map((idx) => {
+              const entry = top3Monthly[idx];
+              const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : "🥉";
+              if (!entry) {
+                return (
+                  <div
+                    key={`slot-${idx}`}
+                    className="p-1.5 text-center flex flex-col items-center justify-center"
+                  >
+                    <div className="relative">
+                      <div className="w-12 h-12 rounded-full border-2 border-purple-300 bg-purple-50 flex items-center justify-center text-xs font-black text-purple-700">
+                        #{idx + 1}
+                      </div>
+                      <span className="absolute -top-1 -right-1 text-xs">{medal}</span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-slate-500 mt-1">0 pts</span>
+                  </div>
+                );
+              }
+              return (
+                <Link
+                  key={entry.user_id}
+                  href="/leaderboard"
+                  className="p-1 text-center flex flex-col items-center transition-transform hover:scale-105"
+                >
+                  <div className="relative p-0.5 rounded-full bg-gradient-to-tr from-[#7C3AED] via-[#A855F7] to-[#EC4899]">
+                    <div className="p-0.5 rounded-full bg-white">
+                      <div className="w-11 h-11 rounded-full bg-purple-100 flex items-center justify-center text-sm font-black text-purple-800">
+                        {(entry.display_name || "A").slice(0, 1).toUpperCase()}
+                      </div>
+                    </div>
+                    <span className="absolute -top-1 -right-1 text-sm">{medal}</span>
+                  </div>
+                  <span className="text-[11px] font-extrabold text-slate-900 truncate max-w-full mt-1">
+                    {entry.display_name.split(" ")[0]}
+                  </span>
+                  <span className="text-[10px] font-bold text-purple-700">
+                    {entry.score} pts · {entry.total_attempts}Q
+                  </span>
+                </Link>
+              );
+            })}
           </div>
         </div>
 
@@ -552,6 +650,97 @@ export const HomeDashboardView: React.FC = () => {
           </Link>
         </div>
 
+        {/* C. Monthly Points Counter & Your Creator Impact Bar */}
+        <Link
+          href="/profile"
+          className="mb-4 p-3.5 rounded-2xl bg-surface-container-low border border-outline-variant/40 hover:bg-surface-container transition-colors flex flex-col gap-2.5"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="material-symbols-outlined text-[20px] text-primary">
+                campaign
+              </span>
+              <div className="flex flex-col">
+                <span className="font-label-md text-label-md font-bold text-on-surface">
+                  Your Creator Impact &amp; Monthly Points
+                </span>
+                <span className="text-[11px] text-secondary">
+                  {creatorStats.questionsPosted === 0
+                    ? "Attempts, Uploads (+40), Shares (+200) & Streaks"
+                    : "Live monthly rank points & aspirant reach"}
+                </span>
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-lg bg-primary text-on-primary text-[11px] font-black">
+              {(() => {
+                const me = top3Monthly.find((e) => e.is_current_user);
+                const estCorrect = stats?.correct_count || 0;
+                const estWrong = Math.max(0, (stats?.total_solved || 0) - estCorrect);
+                const estAttempt = Math.max(0, estCorrect * 12 - estWrong * 6);
+                const estUpload = creatorStats.questionsPosted * 40;
+                const estStreak = currentStreak * 10;
+                const total = me?.score ?? estAttempt + estUpload + estStreak;
+                return `${total} pts`;
+              })()}
+            </span>
+          </div>
+          {(() => {
+            const me = top3Monthly.find((e) => e.is_current_user);
+            const estCorrect = stats?.correct_count || 0;
+            const estWrong = Math.max(0, (stats?.total_solved || 0) - estCorrect);
+            const attemptPts = me?.attempt_points ?? Math.max(0, estCorrect * 12 - estWrong * 6);
+            const uploadPts = me?.upload_points ?? creatorStats.questionsPosted * 40;
+            const sharePts = me?.share_points ?? 0;
+            const streakPts = me?.streak_points ?? currentStreak * 10;
+            return (
+              <div className="grid grid-cols-4 gap-1.5 text-center">
+                <div className="p-2 rounded-xl bg-blue-500/10 border border-blue-500/20">
+                  <div className="text-xs font-extrabold text-blue-600 dark:text-blue-400">+{attemptPts}</div>
+                  <div className="text-[9px] text-secondary font-semibold">Attempting</div>
+                </div>
+                <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20">
+                  <div className="text-xs font-extrabold text-primary">+{uploadPts}</div>
+                  <div className="text-[9px] text-secondary font-semibold">Uploading</div>
+                </div>
+                <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                  <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">+{sharePts}</div>
+                  <div className="text-[9px] text-secondary font-semibold">Sharing</div>
+                </div>
+                <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                  <div className="text-xs font-extrabold text-amber-600 dark:text-amber-400">+{streakPts}</div>
+                  <div className="text-[9px] text-secondary font-semibold">Streaks</div>
+                </div>
+              </div>
+            );
+          })()}
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/30 text-center">
+            <div className="flex flex-col">
+              <span className="text-base font-extrabold text-on-surface">
+                {creatorStats.questionsPosted}
+              </span>
+              <span className="text-[10px] text-secondary font-medium">
+                Questions Posted
+              </span>
+            </div>
+            <div className="flex flex-col border-x border-outline-variant/30">
+              <span className="text-base font-extrabold text-primary">
+                {creatorStats.totalStudentAttempts}
+              </span>
+              <span className="text-[10px] text-secondary font-medium">
+                Student Attempts
+              </span>
+            </div>
+            <div className="flex flex-col">
+              <span className="text-base font-extrabold text-tertiary">
+                {creatorStats.communityAccuracy}%
+              </span>
+              <span className="text-[10px] text-secondary font-medium">
+                Peer Accuracy
+              </span>
+            </div>
+          </div>
+        </Link>
+
         {/* 3. Performance Matrix Header & Period Control */}
         <div className="flex items-center justify-between pb-2 pt-1">
           <div>
@@ -564,7 +753,7 @@ export const HomeDashboardView: React.FC = () => {
           </div>
           <div className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-surface-container-high text-on-surface font-semibold text-label-sm">
             <span className="material-symbols-outlined text-[16px] text-tertiary">military_tech</span>
-            <span>{isLoggedIn && (stats?.total_solved || 0) > 0 ? "TOP 5%" : "FRESH 0"}</span>
+            <span>{isLoggedIn ? `${stats?.total_solved || 0} SOLVED` : "0 SOLVED"}</span>
           </div>
         </div>
 
@@ -919,6 +1108,47 @@ export const HomeDashboardView: React.FC = () => {
         onClose={() => setShowExamModal(false)}
         onSelectExam={handleSelectExam}
       />
+
+      {/* Monthly Points Rules Info Modal */}
+      {showPointsRulesModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-sm bg-surface-container-lowest rounded-2xl p-5 shadow-xl border border-surface-container-high/60 flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-on-surface">
+                {lang === "hi" ? "मासिक लीडरबोर्ड अंक प्रणाली" : "How Monthly Points Work"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPointsRulesModal(false)}
+                className="p-1 rounded-full text-secondary hover:text-on-surface"
+              >
+                <span className="material-symbols-outlined text-[20px]">close</span>
+              </button>
+            </div>
+            <p className="text-xs text-secondary">
+              Standings reset on the 1st of every month (IST), while your continuous Daily Streak keeps growing.
+            </p>
+            <div className="space-y-2 text-xs">
+              <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20">
+                <strong className="text-primary block">Attempting &amp; Solving MCQs</strong>
+                <span>+12 pts correct · +5 speed bonus (+17 total) · -6 pts wrong (floored ≥ 0)</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-indigo-500/10 border border-indigo-500/20">
+                <strong className="text-indigo-500 block">Uploading Quality MCQs</strong>
+                <span>+40 pts per published MCQ (capped at 10 rewarded uploads/day)</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <strong className="text-emerald-600 block">Sharing Qz-loop With Friends</strong>
+                <span>+200 pts per first-time install on a unique physical Android device</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                <strong className="text-amber-600 block">Continuous Daily Streaks</strong>
+                <span>+10 × streak day pts (capped at 300 pts/day)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Edit Daily Goal Modal (/goal) */}
       {showGoalModal && (

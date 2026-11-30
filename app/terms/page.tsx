@@ -33,7 +33,7 @@ export default function TermsPage() {
             Terms and Conditions
           </h1>
           <p className="text-sm text-slate-400">
-            Last updated: November 5, 2026 · Effective Date: November 5, 2026 · App: <strong>Qz-loop (app.qzloop.qz_loop_app)</strong>
+            Last updated: November 30, 2026 · Effective Date: November 30, 2026 · Publisher: <strong>THE RIGHT CLICK IN</strong> · App: <strong>Qz-loop (app.qzloop.qz_loop_app)</strong>
           </p>
         </div>
 
@@ -45,7 +45,7 @@ export default function TermsPage() {
               1. Acceptance of Terms
             </h2>
             <p>
-              By downloading, installing, accessing, or using the <strong>Qz-loop</strong> mobile application (&quot;the App&quot;) or our website, you agree to be legally bound by these Terms and Conditions (&quot;Terms&quot;) and our Privacy Policy. If you do not agree to these Terms, please do not install or use Qz-loop.
+              By downloading, installing, accessing, or using the <strong>Qz-loop</strong> mobile application (&quot;the App&quot;) or our website, operated by <strong>THE RIGHT CLICK IN</strong>, you agree to be legally bound by these Terms and Conditions (&quot;Terms&quot;) and our Privacy Policy. If you do not agree to these Terms, please do not install or use Qz-loop.
             </p>
             <p className="mt-2">
               These Terms apply to all aspirants, students, visitors, and contributors who access the service.
@@ -54,52 +54,52 @@ export default function TermsPage() {
 
           <section className="p-6 rounded-2xl bg-white/[0.02] border border-white/10">
             <h2 className="text-lg font-bold text-white mb-3">
-              2. Eligibility & Student Accounts
+              2. Eligibility (13+) &amp; Guest Trial vs. Verified Accounts
             </h2>
             <p>
-              Qz-loop is designed for competitive exam aspirants (NEET UG, JEE Main, UPSC, SSC, Banking, Railways, Defence, State PCS, CUET, and Police exams). You must be at least 13 years of age (or have parent/guardian consent) to use the App.
+              Qz-loop supports 10 Indian competitive exams: <strong>NEET UG, JEE Main, UPSC CSAT (+2.50 / -0.83), SSC CGL, Banking IBPS, Indian Railways RRB, CUET UG, State Police, State PCS, and Defence CDS/NDA</strong>. You must be at least <strong>13 years of age</strong> (or have verified parental/guardian consent under India&apos;s DPDP Act 2023) to use the App.
             </p>
             <p className="mt-2">
-              <strong>Compulsory Sign-In Policy:</strong> To access the interactive Quiz Loop, maintain authentic competitive leaderboard standings, earn daily streaks, and sync your Mistake Vault across devices, signing in or signing up with your verified Google Account is compulsory.
+              <strong>4-MCQ Guest Trial &amp; Cloud Sync:</strong> Guests may explore and solve up to 4 trial MCQs locally before signing in via verified Google OAuth or Email &amp; Password to unlock unlimited practice loops, Mistake Vault syncing, daily streaks, and monthly leaderboards.
             </p>
           </section>
 
           <section className="p-6 rounded-2xl bg-white/[0.02] border border-white/10">
             <h2 className="text-lg font-bold text-white mb-3">
-              3. Fair Play, Streaks & Leaderboard Integrity
+              3. Fair Play &amp; Virtual Points Disclaimer
             </h2>
             <p>
-              Qz-loop enforces strict competitive integrity rules:
+              Qz-loop enforces strict competitive integrity and transparent scoring disclosures:
             </p>
             <ul className="list-disc pl-5 space-y-2 mt-3 text-slate-300">
+              <li>
+                <strong>Virtual Points Have Zero Cash or Real-World Monetary Value:</strong> Monthly Leaderboard Points earned from attempts, uploaded MCQs, progressive streaks, or unique-device invites reset monthly (IST), represent in-app study metrics only, and carry zero cash, financial, or redeemable monetary value.
+              </li>
               <li>
                 <strong>70% Daily Goal Rule:</strong> Your daily practice streak increments only when you achieve at least 70% of your chosen daily MCQ target in Indian Standard Time (IST).
               </li>
               <li>
-                <strong>Streak Protection:</strong> You may skip 1 day without penalty (grace protection). Missing two consecutive days without reaching 70% resets your streak to 0.
-              </li>
-              <li>
-                <strong>Zero Automation / Fair Play:</strong> Any use of automated scripts, bots, clickers, or artificial methods to exploit solve counts, accuracy metrics, or leaderboards is strictly prohibited and results in immediate account suspension.
+                <strong>Zero Automation / Fair Play:</strong> Any use of bots, clickers, emulator farming, or automated scripts to manipulate scores, leaderboards, or referrals results in immediate suspension.
               </li>
             </ul>
           </section>
 
           <section className="p-6 rounded-2xl bg-white/[0.02] border border-white/10">
             <h2 className="text-lg font-bold text-white mb-3">
-              4. User-Generated Questions & Community Content
+              4. User-Generated Content (Zero Tolerance) &amp; 24-Hour Moderation
             </h2>
             <p>
-              Users may submit multiple-choice questions, explanations, and doubts to the community:
+              Users may author MCQs (including via our Smart Textbook Scanner / On-Device OCR), post explanations, and share discussion comments under a strict Zero-Tolerance UGC policy:
             </p>
             <ul className="list-disc pl-5 space-y-2 mt-3 text-slate-300">
               <li>
-                You represent and warrant that questions submitted by you are accurate, non-plagiarized, and suitable for competitive exam preparation.
+                You must agree to our in-app Community Guidelines before posting questions or comments, confirming content is non-plagiarized, safe, and academically relevant.
               </li>
               <li>
-                You may not post abusive, defamatory, obscene, harassing, or hate-promoting content in comments or question titles.
+                Harassment, abuse, hate speech, spam, or misleading misinformation are strictly prohibited. Users can <strong>Report</strong> and <strong>Block</strong> offensive questions, comments, or users directly in-app; moderation reports are reviewed within <strong>24 hours</strong>.
               </li>
               <li>
-                We reserve the right to review, edit, or remove any question or comment that violates quality or community guidelines without prior notice.
+                We reserve the right to remove objectionable content and suspend offending accounts immediately.
               </li>
             </ul>
           </section>
@@ -118,20 +118,20 @@ export default function TermsPage() {
               6. Non-Government Entity Disclaimer &amp; Official Portals
             </h2>
             <p className="mb-3">
-              <strong>Non-Affiliation Notice:</strong> Qz-loop is an independent self-study, active-recall, and MCQ practice platform. Qz-loop is NOT affiliated with, endorsed by, authorized by, or in any way officially connected to any government entity, testing agency, or examination authority (including NTA, UPSC, SSC, IITs, or IIMs). All examination names and acronyms are used strictly for identification and fair educational reference.
+              <strong>Non-Affiliation Notice:</strong> Qz-loop (THE RIGHT CLICK IN) is an independent self-study, active-recall, and MCQ practice platform. Qz-loop is NOT affiliated with, endorsed by, authorized by, or in any way officially connected to any government entity, testing agency, or examination authority. All examination names and acronyms belong to their respective owners and are used strictly for educational identification.
             </p>
             <p className="mb-2 font-semibold text-slate-200 text-xs">
-              Official Government &amp; Authority Sources:
+              Official Government &amp; Authority Sources (All 10 Supported Exams):
             </p>
             <ul className="list-disc list-inside space-y-1 text-slate-400 text-xs">
               <li>NEET UG &amp; CUET UG: National Testing Agency — <a href="https://exams.nta.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://exams.nta.ac.in</a> / <a href="https://nta.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://nta.ac.in</a></li>
               <li>JEE Main: National Testing Agency — <a href="https://jeemain.nta.nic.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://jeemain.nta.nic.in</a></li>
-              <li>JEE Advanced: Joint Admission Board (IITs) — <a href="https://jeeadv.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://jeeadv.ac.in</a></li>
-              <li>UPSC Civil Services, NDA, CDS: Union Public Service Commission — <a href="https://upsc.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://upsc.gov.in</a></li>
+              <li>UPSC CSAT, CDS &amp; NDA: Union Public Service Commission — <a href="https://upsc.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://upsc.gov.in</a></li>
               <li>SSC CGL: Staff Selection Commission — <a href="https://ssc.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://ssc.gov.in</a></li>
-              <li>GATE: National Coordination Board (IITs/IISc) — <a href="https://gate2025.iitr.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://gate2025.iitr.ac.in</a></li>
-              <li>CAT: Indian Institutes of Management — <a href="https://iimcat.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://iimcat.ac.in</a></li>
-              <li>CLAT: Consortium of National Law Universities — <a href="https://consortiumofnlus.ac.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://consortiumofnlus.ac.in</a></li>
+              <li>Banking (IBPS &amp; SBI): Institute of Banking Personnel Selection — <a href="https://www.ibps.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://www.ibps.in</a></li>
+              <li>Indian Railways (RRB): Ministry of Railways Portal — <a href="https://indianrailways.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://indianrailways.gov.in</a></li>
+              <li>State Police Recruitment: State Police Recruitment Boards (e.g. UPPRPB) — <a href="https://uppbpb.gov.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://uppbpb.gov.in</a></li>
+              <li>State PCS Commissions: State Public Service Commissions (e.g. UPPSC) — <a href="https://uppsc.up.nic.in" target="_blank" rel="noopener noreferrer" className="text-purple-400 underline">https://uppsc.up.nic.in</a></li>
             </ul>
           </section>
 
@@ -143,7 +143,7 @@ export default function TermsPage() {
               In full compliance with India&apos;s <strong>Digital Personal Data Protection (DPDP) Act, 2023</strong> and Google Play Developer Policies:
             </p>
             <p className="mt-2">
-              You have the right to request full erasure of your account, authentication records, and practice data at any time. You can trigger deletion within the app under Settings &gt; Data &amp; Privacy or by emailing our designated Grievance Officer at <strong>atish2k22@gmail.com</strong>.
+              You have the right to full erasure of your account and data at any time. Trigger self-service deletion in-app via <em>Profile Tab → PLAY STORE &amp; DATA PRIVACY COMPLIANCE (DPDP ACT 2023) → Delete Account &amp; All Personal Data</em>, or email our Grievance Officer at <strong>atish2k22@gmail.com</strong> (processed within 48 hours).
             </p>
           </section>
 

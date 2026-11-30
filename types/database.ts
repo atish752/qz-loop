@@ -54,6 +54,7 @@ export interface Question {
   correct_attempts: number;
   total_time_ms: number;
   fastest_correct_ms?: number;
+  share_count?: number;
   is_repeat?: boolean; // Resurfaced through spaced repetition
   repeat_at?: string; // Next scheduled repetition timestamp
   created_at: string;
@@ -154,6 +155,16 @@ export interface LeaderboardEntry {
   display_name: string;
   username?: string;
   avatar_url?: string;
+  target_exam?: string;
+  preferred_examination_id?: string;
+  exam_date_label?: string;
+  days_left?: number;
+  questions_posted?: number;
+  app_shares_count?: number;
+  attempt_points?: number;
+  upload_points?: number;
+  share_points?: number;
+  streak_points?: number;
   total_attempts: number;
   correct_count: number;
   accuracy_percentage: number;
@@ -168,9 +179,15 @@ export interface DuplicateCheckResult {
   is_exact_duplicate: boolean;
   is_similar: boolean;
   similarity_score: number;
+  match_reason?: string;
   matched_question?: {
     id: string;
     question_text: string;
+    hindi_question_text?: string;
+    options?: { id: string; text: string; hindi_text?: string }[];
+    correct_option_id?: string;
+    explanation?: string;
+    hindi_explanation?: string;
     subject_name?: string;
     author_name?: string;
     total_attempts: number;

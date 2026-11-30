@@ -7,6 +7,19 @@ export const FOUNDER_WHATSAPP_NUMBER = "+91 9798482404";
 export const FOUNDER_WHATSAPP_LINK = "https://wa.me/919798482404?text=Hi%20Atish,%20I%20have%20feedback/suggestion%20for%20Qz%20Loop";
 export const FOUNDER_EMAIL = "atish2k22@gmail.com";
 
+export function resolveCanonicalWebOrigin(origin?: string): string {
+  if (origin && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(origin)) {
+    return origin.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined") {
+    const winOrigin = window.location.origin;
+    if (winOrigin && !/localhost|127\.0\.0\.1|0\.0\.0\.0/.test(winOrigin) && winOrigin.startsWith("http")) {
+      return winOrigin.replace(/\/+$/, "");
+    }
+  }
+  return "https://qz-loop.vercel.app";
+}
+
 /**
  * Format a rich WhatsApp challenge message for Indian competitive exam aspirants.
  * WhatsApp supports *bold*, _italics_, ~strikethrough~, and `code`.
@@ -18,10 +31,12 @@ export function formatWhatsAppChallenge(params: {
   origin?: string;
   targetExam?: string;
   language?: "en" | "hi";
+  referralCode?: string;
 }): string {
-  const { question, authorUsername, userSolvedTimeSec, origin, targetExam, language } = params;
-  const baseUrl = origin || (typeof window !== "undefined" ? window.location.origin : "https://qzloop.app");
+  const { question, authorUsername, userSolvedTimeSec, origin, targetExam, language, referralCode } = params;
+  const baseUrl = resolveCanonicalWebOrigin(origin);
   const link = `${baseUrl}/q/${question.id}`;
+  const inviteLine = referralCode ? `\n📲 App Invite: ${baseUrl}/r/${referralCode}` : "";
   const exam = targetExam || question.subject_name || "Competitive Exam";
   const authorTag = authorUsername ? `by @${authorUsername}` : "";
   const pyqTag = question.pyq_info ? ` [${question.pyq_info}]` : "";
@@ -29,19 +44,26 @@ export function formatWhatsAppChallenge(params: {
 
   const isHindi = language === "hi" || (question.language === "hi" && !language);
 
-  // Time & accuracy hook to provoke healthy student competition
-  const avgSec = Math.round((question.total_time_ms || 15000) / Math.max(1, question.total_attempts) / 1000);
-  const accPercent = question.total_attempts > 0
+  // Authentic time & accuracy hook (zero fabricated percentages when 0 attempts)
+  const hasAttempts = question.total_attempts > 0;
+  const avgSec = hasAttempts
+    ? Math.round((question.total_time_ms || 0) / question.total_attempts / 1000)
+    : 0;
+  const accPercent = hasAttempts
     ? Math.round((question.correct_attempts / question.total_attempts) * 100)
-    : 72;
+    : 0;
 
   const timeHook = typeof userSolvedTimeSec === "number" && userSolvedTimeSec > 0
     ? (isHindi
         ? `⚡ *मैंने इसे ${userSolvedTimeSec}s में हल किया!* क्या आप मेरा समय हरा सकते हैं?`
         : `⚡ *I solved this in ${userSolvedTimeSec}s!* Can you beat my time?`)
-    : (isHindi
-        ? `⚡ *औसत समय: ${avgSec}s* | सटीकता: *${accPercent}%*`
-        : `⚡ *Community Avg: ${avgSec}s* | Accuracy: *${accPercent}%*`);
+    : hasAttempts
+      ? (isHindi
+          ? `⚡ *औसत समय: ${avgSec}s* | सटीकता: *${accPercent}%*`
+          : `⚡ *Community Avg: ${avgSec}s* | Accuracy: *${accPercent}%*`)
+      : (isHindi
+          ? `⚡ *क्या आप इसे सबसे पहले सही हल कर सकते हैं?*`
+          : `⚡ *Be the first aspirant to solve this!*`);
 
   const activeQuestionText = isHindi && question.hindi_question_text
     ? question.hindi_question_text
@@ -73,7 +95,8 @@ export function formatWhatsAppChallenge(params: {
     timeHook,
     ctaLine,
     link,
-  ].join("\n");
+    inviteLine ? inviteLine.trim() : null,
+  ].filter(Boolean).join("\n");
 }
 
 /**
@@ -92,6 +115,7 @@ export function formatWhatsAppScorecard(params: {
   periodLabel: string;
   netMarks?: number;
   origin?: string;
+  referralCode?: string;
 }): string {
   const {
     displayName,
@@ -106,9 +130,13 @@ export function formatWhatsAppScorecard(params: {
     periodLabel,
     netMarks,
     origin,
+    referralCode,
   } = params;
 
-  const baseUrl = origin || (typeof window !== "undefined" ? window.location.origin : "https://qzloop.app");
+  const baseUrl = resolveCanonicalWebOrigin(origin);
+  const appLink = referralCode
+    ? `${baseUrl}/r/${referralCode}`
+    : "https://play.google.com/store/apps/details?id=app.qzloop.qz_loop_app";
 
   const marksLine = typeof netMarks === "number"
     ? `🎯 *Estimated Net Marks:* ${netMarks >= 0 ? "+" : ""}${netMarks.toFixed(2)}\n`
@@ -125,7 +153,8 @@ export function formatWhatsAppScorecard(params: {
     `🔥 *Practice Streak:* ${streakDays} Days Unbroken`,
     "",
     `🏆 *Can you beat my practice score today? Join me on Qz Loop:*`,
-    baseUrl,
+    `🌐 Web: ${baseUrl}`,
+    `📲 Android App: ${appLink}`,
   ]
     .filter(Boolean)
     .join("\n");

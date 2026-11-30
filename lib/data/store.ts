@@ -26,6 +26,7 @@ import {
 } from "./seed";
 import { normalizeTextFingerprint, cleanText } from "@/lib/utils/fingerprint";
 import { checkSimilarity } from "@/lib/utils/similarity";
+import { getExamCountdown } from "@/lib/utils/examDates";
 
 // In-memory persistent data store
 class DataStore {
@@ -916,12 +917,19 @@ class DataStore {
     };
   }
 
-  // --- Duplicate Detection (Layers 1, 2 & 3) ---
-  public checkDuplicate(questionText: string, optionsText?: string[], correctAnswerText?: string): DuplicateCheckResult {
+  // --- Duplicate Detection (Layers 1, 2, 3 & Cross-Language EN<->HI) ---
+  public checkDuplicate(
+    questionText: string,
+    optionsText?: string[],
+    correctAnswerText?: string,
+    hindiQuestionText?: string
+  ): DuplicateCheckResult {
     const cleaned = cleanText(questionText);
+    const cleanedHi = hindiQuestionText ? cleanText(hindiQuestionText) : "";
     const inputFp = normalizeTextFingerprint(cleaned);
+    const inputHiFp = cleanedHi ? normalizeTextFingerprint(cleanedHi) : "";
 
-    if (!inputFp || inputFp.length < 5) {
+    if ((!inputFp || inputFp.length < 5) && (!inputHiFp || inputHiFp.length < 5)) {
       return { is_exact_duplicate: false, is_similar: false, similarity_score: 0 };
     }
 
@@ -931,33 +939,33 @@ class DataStore {
     let highestScore = 0;
     let matchedQ: Question | undefined;
     let isExact = false;
+    let matchReason: string | undefined;
 
     for (const q of this.questions) {
       if (q.publication_status !== "published") continue;
 
-      // If caller provided non-empty correctAnswerText, require answers to match
-      if (inputAnsFp && inputAnsFp.length > 0) {
-        const qCorrectOpt = q.options?.find((o) => o.id === q.correct_option_id);
-        const qCorrectAns = qCorrectOpt?.text || "";
-        const qAnsFp = normalizeTextFingerprint(cleanText(qCorrectAns));
-        if (qAnsFp && qAnsFp.length > 0) {
-          const ansSim = checkSimilarity(cleanInputAns, qCorrectAns);
-          const answersMatch = inputAnsFp === qAnsFp || ansSim.score >= 0.75;
-          if (!answersMatch) {
-            continue;
-          }
-        }
-      }
+      const qFps = new Set<string>();
+      if (q.normalized_fingerprint) qFps.add(q.normalized_fingerprint);
+      const qEnFp = normalizeTextFingerprint(q.question_text || "");
+      if (qEnFp) qFps.add(qEnFp);
+      const qHiFp = q.hindi_question_text ? normalizeTextFingerprint(q.hindi_question_text) : "";
+      if (qHiFp) qFps.add(qHiFp);
 
-      // Layer 1: Exact Normalized Fingerprint
-      if (q.normalized_fingerprint === inputFp) {
+      // Layer 1: Exact Normalized Fingerprint (strict block across EN & HI)
+      if ((inputFp.length >= 6 && qFps.has(inputFp)) || (inputHiFp.length >= 6 && qFps.has(inputHiFp))) {
         return {
           is_exact_duplicate: true,
           is_similar: true,
           similarity_score: 1.0,
+          match_reason: "100% identical question already exists.",
           matched_question: {
             id: q.id,
             question_text: q.question_text,
+            hindi_question_text: q.hindi_question_text,
+            options: q.options,
+            correct_option_id: q.correct_option_id,
+            explanation: q.explanation,
+            hindi_explanation: q.hindi_explanation,
             subject_name: q.subject_name,
             author_name: q.author_name,
             total_attempts: q.total_attempts,
@@ -966,34 +974,85 @@ class DataStore {
         };
       }
 
-      // Layer 2: Trigram Similarity on question text and answer options
-      let sim = checkSimilarity(cleaned, q.question_text);
-      if (optionsText && optionsText.length > 0 && q.options?.length > 0) {
-        const fullInput = `${cleaned} ${optionsText.join(" ")}`;
-        const fullQ = `${q.question_text} ${q.options.map((o) => o.text).join(" ")}`;
-        const fullSim = checkSimilarity(fullInput, fullQ);
-        if (fullSim.score > sim.score) {
-          sim = fullSim;
+      // Optional answer filter when caller supplies explicit non-empty answer text
+      let ansGateBlocked = false;
+      if (inputAnsFp && inputAnsFp.length > 0) {
+        const qCorrectOpt = q.options?.find((o) => o.id === q.correct_option_id);
+        const ansCandidates = [qCorrectOpt?.text || "", qCorrectOpt?.hindi_text || ""]
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (ansCandidates.length > 0) {
+          const answersMatch = ansCandidates.some((qAns) => {
+            const qAnsFp = normalizeTextFingerprint(cleanText(qAns));
+            if (!qAnsFp) return false;
+            const ansSim = checkSimilarity(cleanInputAns, qAns);
+            return inputAnsFp === qAnsFp || ansSim.score >= 0.7;
+          });
+          if (!answersMatch) {
+            ansGateBlocked = true;
+          }
         }
       }
 
-      if (sim.score > highestScore) {
-        highestScore = sim.score;
+      const candidatesToCompare = [q.question_text];
+      if (q.hindi_question_text) candidatesToCompare.push(q.hindi_question_text);
+      const inputsToCompare = [cleaned];
+      if (cleanedHi) inputsToCompare.push(cleanedHi);
+
+      let bestPairScore = 0;
+      let bestPairExact = false;
+      let bestPairReason: string | undefined;
+
+      for (const inTxt of inputsToCompare) {
+        for (const candTxt of candidatesToCompare) {
+          let sim = checkSimilarity(inTxt, candTxt);
+          if (optionsText && optionsText.length > 0 && q.options?.length > 0) {
+            const fullInput = `${inTxt} ${optionsText.join(" ")}`;
+            const qOptJoined = q.options
+              .map((o) => o.hindi_text && /[\u0900-\u097f]/.test(inTxt) ? o.hindi_text : (o.text || o.hindi_text || ""))
+              .join(" ");
+            const fullQ = `${candTxt} ${qOptJoined}`;
+            const fullSim = checkSimilarity(fullInput, fullQ);
+            if (fullSim.score > sim.score) {
+              sim = fullSim;
+            }
+          }
+          if (sim.score > bestPairScore) {
+            bestPairScore = sim.score;
+            bestPairExact = sim.isExact;
+            bestPairReason = sim.matchReason;
+          }
+        }
+      }
+
+      if (ansGateBlocked && bestPairScore < 0.82) {
+        continue;
+      }
+
+      if (bestPairScore > highestScore) {
+        highestScore = bestPairScore;
         matchedQ = q;
-        isExact = sim.isExact;
+        isExact = bestPairExact;
+        matchReason = bestPairReason;
       }
     }
 
-    const threshold = correctAnswerText ? 0.55 : 0.50;
-    const isSimilar = highestScore >= threshold;
+    const threshold = correctAnswerText ? 0.50 : 0.45;
+    const isSimilar = isExact || highestScore >= threshold;
 
     return {
       is_exact_duplicate: isExact,
       is_similar: isSimilar,
       similarity_score: highestScore,
+      match_reason: isSimilar ? matchReason : undefined,
       matched_question: isSimilar && matchedQ ? {
         id: matchedQ.id,
         question_text: matchedQ.question_text,
+        hindi_question_text: matchedQ.hindi_question_text,
+        options: matchedQ.options,
+        correct_option_id: matchedQ.correct_option_id,
+        explanation: matchedQ.explanation,
+        hindi_explanation: matchedQ.hindi_explanation,
         subject_name: matchedQ.subject_name,
         author_name: matchedQ.author_name,
         total_attempts: matchedQ.total_attempts,
@@ -1072,10 +1131,15 @@ class DataStore {
       throw new Error("Correct option must be one of the provided options");
     }
 
-    // Server-side duplicate check
+    // Server-side duplicate check (across both English & Hindi statements/options)
     const correctOpt = sanitizedOptions.find((o) => o.id === params.correctOptionId);
-    const correctAnsText = correctOpt ? correctOpt.text : undefined;
-    const dupCheck = this.checkDuplicate(cleanedText, sanitizedOptions.map((o) => o.text), correctAnsText);
+    const correctAnsText = correctOpt ? (correctOpt.text || correctOpt.hindi_text) : undefined;
+    const dupCheck = this.checkDuplicate(
+      cleanedText,
+      sanitizedOptions.map((o) => o.text || o.hindi_text || "").filter(Boolean),
+      correctAnsText,
+      params.hindiQuestionText?.trim() || undefined
+    );
     if (dupCheck.is_exact_duplicate) {
       throw new Error("Exact duplicate question already exists in the system");
     }
@@ -1343,46 +1407,90 @@ class DataStore {
     };
   }
 
-  // --- Leaderboard Calculation ---
+  // --- Leaderboard Calculation (Monthly 4-Pillar Additive + 1st-of-month IST reset) ---
   /**
-   * Transparent deterministic scoring formula:
-   * Base score: 25 points per correct answer
-   * Accuracy bonus: Math.round(accuracy_percentage * 8) (e.g. 80% = +640 pts)
-   * Speed bonus: For attempts answered within 15s, +5 pts each (capped at 200 pts max)
-   * Minimum participation threshold: 20 submitted answers in the relevant period
+   * 1. Attempting & Solving: +2 attempt, +10 correct, +5 fast (< question avg & >= 800ms)
+   * 2. Uploading MCQs: +40 per published question (max 10 rewarded uploads per IST day)
+   * 3. App Share Installs: +200 per verified unique device install
+   * 4. Daily Streak: +10 × streakDay (capped at 300 pts/day)
    */
-  public getLeaderboard(period: "weekly" | "monthly"): LeaderboardEntry[] {
-    const now = new Date();
-    const periodDays = period === "weekly" ? 7 : 30;
-    const cutoffTime = now.getTime() - periodDays * 86400000;
-    const QUALIFICATION_THRESHOLD = 20;
+  public getLeaderboard(
+    _period: "weekly" | "monthly" = "monthly",
+    scope: "exam" | "overall" = "overall",
+    examId?: string
+  ): LeaderboardEntry[] {
+    const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const istNow = new Date(nowMs + IST_OFFSET_MS);
+    const startOfMonthUtcMs =
+      Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), 1, 0, 0, 0, 0) - IST_OFFSET_MS;
+    const daysElapsedInMonth = Math.max(1, istNow.getUTCDate());
+    const toIstDateKey = (isoOrMs: string | number) => {
+      const ms = typeof isoOrMs === "number" ? isoOrMs : new Date(isoOrMs).getTime();
+      const d = new Date(ms + IST_OFFSET_MS);
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+    };
 
-    const periodAttempts = this.attempts.filter(
-      (a) => new Date(a.created_at).getTime() >= cutoffTime
-    );
+    const qMetaMap = new Map<string, { examId: string; avgMs: number }>();
+    const authorPostMap = new Map<string, number>();
+    const authorMonthlyUploadsByDay = new Map<string, Map<string, number>>();
+    for (const q of this.questions) {
+      const avgMs =
+        q.total_attempts > 0 && (q.total_time_ms || 0) > 0
+          ? q.total_time_ms / q.total_attempts
+          : 20000;
+      qMetaMap.set(q.id, { examId: q.examination_id, avgMs });
+      if (q.author_id && q.publication_status === "published") {
+        authorPostMap.set(q.author_id, (authorPostMap.get(q.author_id) || 0) + 1);
+        const createdMs = q.created_at ? new Date(q.created_at).getTime() : 0;
+        if (createdMs >= startOfMonthUtcMs) {
+          const dayKey = toIstDateKey(createdMs);
+          if (!authorMonthlyUploadsByDay.has(q.author_id)) {
+            authorMonthlyUploadsByDay.set(q.author_id, new Map());
+          }
+          const dayMap = authorMonthlyUploadsByDay.get(q.author_id)!;
+          dayMap.set(dayKey, (dayMap.get(dayKey) || 0) + 1);
+        }
+      }
+    }
+
+    const periodAttempts = this.attempts.filter((a) => {
+      if (new Date(a.created_at).getTime() < startOfMonthUtcMs) return false;
+      if (scope === "exam" && examId) {
+        const meta = qMetaMap.get(a.question_id);
+        return !meta || meta.examId === examId;
+      }
+      return true;
+    });
 
     const userStats = new Map<
       string,
-      { attempts: number; correct: number; totalTimeMs: number; fastCount: number }
+      { attempts: number; correct: number; totalTimeMs: number; attemptPts: number }
     >();
 
-    // Initialize all seed users
     this.profiles.forEach((p) => {
-      userStats.set(p.id, { attempts: 0, correct: 0, totalTimeMs: 0, fastCount: 0 });
+      if (scope === "exam" && examId && p.preferred_examination_id !== examId) {
+        return;
+      }
+      userStats.set(p.id, { attempts: 0, correct: 0, totalTimeMs: 0, attemptPts: 0 });
     });
 
     for (const a of periodAttempts) {
       if (!userStats.has(a.user_id)) {
-        userStats.set(a.user_id, { attempts: 0, correct: 0, totalTimeMs: 0, fastCount: 0 });
+        userStats.set(a.user_id, { attempts: 0, correct: 0, totalTimeMs: 0, attemptPts: 0 });
       }
       const u = userStats.get(a.user_id)!;
       u.attempts += 1;
+      let pts = -6;
       if (a.is_correct) {
         u.correct += 1;
-        if (a.response_time_ms < 15000) {
-          u.fastCount += 1;
+        pts = 12;
+        const avgMs = qMetaMap.get(a.question_id)?.avgMs ?? 20000;
+        if (a.response_time_ms >= 800 && a.response_time_ms < avgMs) {
+          pts += 5;
         }
       }
+      u.attemptPts += pts;
       u.totalTimeMs += a.response_time_ms;
     }
 
@@ -1395,14 +1503,33 @@ class DataStore {
       const attempts = stat.attempts;
       const correct = stat.correct;
       const accuracy = attempts > 0 ? Math.round((correct / attempts) * 100) : 0;
-      const avgTime = attempts > 0 ? Math.round(stat.totalTimeMs / attempts / 1000) : 0;
+      const avgTime = attempts > 0 ? Math.round((stat.totalTimeMs / attempts / 1000) * 10) / 10 : 0;
 
-      // Scoring formula
-      const basePoints = correct * 25;
-      const accuracyBonus = Math.round(accuracy * 8);
-      const speedBonus = Math.min(stat.fastCount * 5, 200);
-      const totalScore = basePoints + accuracyBonus + speedBonus;
-      const isQualified = attempts >= QUALIFICATION_THRESHOLD;
+      const dayUploads = authorMonthlyUploadsByDay.get(uId);
+      let uploadPts = 0;
+      if (dayUploads) {
+        dayUploads.forEach((count) => {
+          uploadPts += Math.min(count, 10) * 40;
+        });
+      }
+
+      const sharesCount = this.userShareInstalls.get(uId) || 0;
+      const sharePts = sharesCount * 200;
+
+      const streakDays = profile.current_streak || 0;
+      let streakPts = 0;
+      const streakActiveDays = Math.min(streakDays, daysElapsedInMonth);
+      for (let d = 0; d < streakActiveDays; d++) {
+        const dayStreakNum = Math.max(1, streakDays - d);
+        streakPts += Math.min(dayStreakNum * 10, 300);
+      }
+
+      const attemptPts = Math.max(0, stat.attemptPts);
+      const totalScore = attemptPts + uploadPts + sharePts + streakPts;
+      const posted = authorPostMap.get(uId) || 0;
+      const isQualified = totalScore > 0 || attempts > 0 || posted > 0;
+      const prefExam = profile.preferred_examination_id || "exam-neet-ug";
+      const cd = getExamCountdown(prefExam);
 
       entries.push({
         rank: 0,
@@ -1410,31 +1537,37 @@ class DataStore {
         display_name: profile.display_name,
         username: profile.username,
         avatar_url: profile.avatar_url,
+        target_exam: profile.target_exam || cd.examShortName,
+        preferred_examination_id: prefExam,
+        exam_date_label: cd.targetDateString,
+        days_left: cd.daysLeft,
+        questions_posted: posted,
+        app_shares_count: sharesCount,
+        attempt_points: attemptPts,
+        upload_points: uploadPts,
+        share_points: sharePts,
+        streak_points: streakPts,
         total_attempts: attempts,
         correct_count: correct,
         accuracy_percentage: accuracy,
         avg_time_seconds: avgTime,
         score: totalScore,
-        streak_days: profile.current_streak,
+        streak_days: streakDays,
         is_current_user: uId === this.currentUserId,
         is_qualified: isQualified,
       });
     });
 
-    // Sort qualified entries by score desc, accuracy desc, speed asc
     const qualified = entries.filter((e) => e.is_qualified);
     qualified.sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
       if (b.accuracy_percentage !== a.accuracy_percentage) return b.accuracy_percentage - a.accuracy_percentage;
       return a.avg_time_seconds - b.avg_time_seconds;
     });
-
-    // Assign 1-indexed ranks to qualified participants
     qualified.forEach((e, idx) => {
       e.rank = idx + 1;
     });
 
-    // Unqualified participants (e.g., fewer than 20 attempts)
     const unqualified = entries.filter((e) => !e.is_qualified);
     unqualified.sort((a, b) => b.total_attempts - a.total_attempts);
     unqualified.forEach((e) => {
@@ -2178,6 +2311,51 @@ class DataStore {
     const settings = this.getHabitSettings(userId);
     settings.schedule_slots = slots;
     return settings;
+  }
+
+  private questionShares: Map<string, Set<string>> = new Map();
+  private claimedDeviceHashes: Map<string, string> = new Map();
+  private userShareInstalls: Map<string, number> = new Map();
+
+  public claimReferralInstall(
+    referrerUserId: string,
+    deviceHash: string
+  ): { claimed: boolean; reason?: string; pointsAwarded: number } {
+    const cleanDevice = deviceHash.trim();
+    if (!referrerUserId || !cleanDevice) {
+      return { claimed: false, reason: "missing_parameters", pointsAwarded: 0 };
+    }
+    if (this.claimedDeviceHashes.has(cleanDevice)) {
+      return { claimed: false, reason: "device_already_claimed", pointsAwarded: 0 };
+    }
+    this.claimedDeviceHashes.set(cleanDevice, referrerUserId);
+    this.userShareInstalls.set(
+      referrerUserId,
+      (this.userShareInstalls.get(referrerUserId) || 0) + 1
+    );
+    return { claimed: true, pointsAwarded: 200 };
+  }
+
+  public recordUniqueShare(
+    userId: string,
+    questionId: string
+  ): { recorded: boolean; shareCount: number } {
+    const cleanUser = userId || "guest";
+    let sharers = this.questionShares.get(questionId);
+    if (!sharers) {
+      sharers = new Set<string>();
+      this.questionShares.set(questionId, sharers);
+    }
+    const before = sharers.size;
+    sharers.add(cleanUser);
+    return {
+      recorded: sharers.size > before,
+      shareCount: sharers.size,
+    };
+  }
+
+  public getUniqueShareCount(questionId: string): number {
+    return this.questionShares.get(questionId)?.size || 0;
   }
 }
 
