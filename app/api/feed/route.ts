@@ -6,72 +6,122 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 const lastCloudFeedSyncByExam = new Map<string, number>();
-const CLOUD_FEED_SYNC_TTL_MS = 3 * 1000; // 3 seconds per exam for instant cross-user publishing visibility
+const CLOUD_FEED_SYNC_TTL_MS = 3 * 1000; // 3 seconds per (exam, subject) for instant cross-user visibility
 
-export async function GET(request: NextRequest) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const subjectSlug = searchParams.get("subjects") || searchParams.get("subject") || "all";
-    const cookieUserId = request.cookies.get("qz_user_id")?.value;
-    const requestedUserId =
-      searchParams.get("userId") || request.headers.get("x-user-id") || cookieUserId;
-    const user =
-      requestedUserId && requestedUserId !== "guest"
-        ? db.getProfileById(requestedUserId) || null
-        : null;
-    const examId = searchParams.get("examId") || user?.preferred_examination_id || "exam-neet-ug";
-    const excludedParam = searchParams.get("excludedIds");
-    const sessionExcludedIds = excludedParam ? excludedParam.split(",") : [];
-    const langParam = (searchParams.get("lang") || searchParams.get("language") || "all") as "en" | "hi" | "all";
+interface FeedRequestParams {
+  subjectSlug: string;
+  requestedUserId?: string;
+  examId: string;
+  sessionExcludedIds: string[];
+  langParam: "en" | "hi" | "all";
+  limit: number;
+}
 
-    // Recover community published questions from Supabase if connected (throttled per exam by TTL)
-    const now = Date.now();
-    const syncKey = examId || "all";
-    const lastExamSync = lastCloudFeedSyncByExam.get(syncKey) || 0;
-    if (now - lastExamSync > CLOUD_FEED_SYNC_TTL_MS) {
-      try {
-        const supabase = await createServerSupabaseClient();
-        if (supabase) {
+async function handleFeedRequest(
+  request: NextRequest,
+  params: FeedRequestParams
+) {
+  const { subjectSlug, requestedUserId, examId, sessionExcludedIds, langParam, limit } = params;
+
+  const user =
+    requestedUserId && requestedUserId !== "guest"
+      ? db.getProfileById(requestedUserId) || null
+      : null;
+
+  const effectiveExamId = examId || user?.preferred_examination_id || "exam-neet-ug";
+  const requestedSlugs =
+    subjectSlug && subjectSlug !== "all"
+      ? subjectSlug
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+
+  // Map requested subject slugs to exact subject_ids BEFORE querying Supabase
+  const targetSubjectIds =
+    requestedSlugs.length > 0
+      ? db
+          .getSubjects(effectiveExamId !== "all" ? effectiveExamId : undefined)
+          .filter((s) => requestedSlugs.includes(s.slug.toLowerCase()))
+          .map((s) => s.id)
+      : [];
+
+  const now = Date.now();
+  const syncKey = `${effectiveExamId || "all"}:${requestedSlugs.join(",") || "all"}`;
+  const lastExamSync = lastCloudFeedSyncByExam.get(syncKey) || 0;
+  const needMoreFromCloud = sessionExcludedIds.length >= 200;
+
+  if (needMoreFromCloud || now - lastExamSync > CLOUD_FEED_SYNC_TTL_MS) {
+    try {
+      const supabase = await createServerSupabaseClient();
+      if (supabase) {
+        const excludedSet = new Set(sessionExcludedIds);
+        const pageSize = 250;
+        let offset = 0;
+        let newlySyncedUnseen = 0;
+        let cloudQuestions: any[] = [];
+
+        // Paginate filtered cloud feed cleanly up to 20 pages (5000 rows max, stopping early once unseen >= limit)
+        // so deep sessions (300..2600+ solved) keep discovering unseen questions past row 1000
+        for (let page = 0; page < 20; page++) {
           let cloudQuery = supabase
             .from("questions")
             .select("*")
             .eq("publication_status", "published")
             .eq("moderation_status", "active")
             .order("created_at", { ascending: false })
-            .limit(50);
+            .range(offset, offset + pageSize - 1);
 
-          if (examId && examId !== "all") {
-            cloudQuery = cloudQuery.eq("examination_id", examId);
+          if (effectiveExamId && effectiveExamId !== "all") {
+            cloudQuery = cloudQuery.eq("examination_id", effectiveExamId);
+          }
+          if (targetSubjectIds.length > 0) {
+            cloudQuery = cloudQuery.in("subject_id", targetSubjectIds);
           }
 
-          let { data: cloudQuestions } = await cloudQuery;
+          const { data: pageRows } = await cloudQuery;
+          if (!pageRows || pageRows.length === 0) {
+            break;
+          }
+          cloudQuestions = cloudQuestions.concat(pageRows);
 
-          // If no questions found for specific exam, fallback to latest published questions
-          if (!cloudQuestions || cloudQuestions.length === 0) {
-            const { data: fallbackQuestions } = await supabase
-              .from("questions")
-              .select("*")
-              .eq("publication_status", "published")
-              .eq("moderation_status", "active")
-              .order("created_at", { ascending: false })
-              .limit(50);
-            cloudQuestions = fallbackQuestions;
+          for (const cq of pageRows) {
+            if (!excludedSet.has(cq.id)) newlySyncedUnseen++;
           }
 
-          lastCloudFeedSyncByExam.set(syncKey, now);
+          if (pageRows.length < pageSize || newlySyncedUnseen >= limit) {
+            break;
+          }
+          offset += pageSize;
+        }
 
-        if (cloudQuestions && cloudQuestions.length > 0) {
+        // Only fallback globally if NO questions at all exist for the requested filter
+        if (cloudQuestions.length === 0 && targetSubjectIds.length === 0) {
+          const { data: fallbackQuestions } = await supabase
+            .from("questions")
+            .select("*")
+            .eq("publication_status", "published")
+            .eq("moderation_status", "active")
+            .order("created_at", { ascending: false })
+            .limit(100);
+          cloudQuestions = fallbackQuestions || [];
+        }
+
+        lastCloudFeedSyncByExam.set(syncKey, now);
+
+        if (cloudQuestions.length > 0) {
           for (const cq of cloudQuestions) {
             const existing = db.getQuestionById(cq.id);
             if (!existing) {
+              const resolvedSub = db.getSubjectById(cq.subject_id);
               db.syncCloudQuestion({
                 id: cq.id,
                 author_id: cq.author_id,
                 author_name: cq.author_name || "Aspirant",
                 examination_id: cq.examination_id,
                 subject_id: cq.subject_id,
-                subject_name: cq.subject_name || "General",
-                subject_slug: cq.subject_slug || "general",
+                subject_name: cq.subject_name || resolvedSub?.name || "General",
+                subject_slug: cq.subject_slug || resolvedSub?.slug || "general",
                 question_text: cq.question_text,
                 hindi_question_text: cq.hindi_question_text,
                 language: cq.language || "en",
@@ -107,7 +157,6 @@ export async function GET(request: NextRequest) {
     try {
       const supabase = await createServerSupabaseClient();
       if (supabase) {
-        // 1. Spaced Repetition Preferences
         const { data: cloudRepeatPrefs } = await supabase
           .from("question_repeat_preferences")
           .select("*")
@@ -124,7 +173,6 @@ export async function GET(request: NextRequest) {
           }
         }
 
-        // 2. Question Attempts (Required for lastAttemptByQ in getFeedQuestions)
         const { data: cloudAttempts } = await supabase
           .from("question_attempts")
           .select("id, user_id, question_id, selected_option_id, is_correct, response_time_ms, created_at")
@@ -148,27 +196,83 @@ export async function GET(request: NextRequest) {
     }
   }
 
-    const questions = db.getFeedQuestions({
-      userId: requestedUserId || undefined,
-      examId,
-      subjectSlug,
-      sessionExcludedIds,
-      language: langParam,
-      limit: 10,
-    });
+  const questions = db.getFeedQuestions({
+    userId: requestedUserId || undefined,
+    examId: effectiveExamId,
+    subjectSlug: requestedSlugs.length <= 1 ? subjectSlug : undefined,
+    subjectSlugs: requestedSlugs.length > 1 ? requestedSlugs : undefined,
+    sessionExcludedIds,
+    language: langParam,
+    limit,
+  });
 
-    return NextResponse.json(
-      {
-        success: true,
-        questions,
-        count: questions.length,
+  return NextResponse.json(
+    {
+      success: true,
+      questions,
+      count: questions.length,
+    },
+    {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
       },
-      {
-        headers: {
-          "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
-        },
-      }
-    );
+    }
+  );
+}
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const subjectSlug = searchParams.get("subjects") || searchParams.get("subject") || "all";
+    const cookieUserId = request.cookies.get("qz_user_id")?.value;
+    const requestedUserId =
+      searchParams.get("userId") || request.headers.get("x-user-id") || cookieUserId || undefined;
+    const examId = searchParams.get("examId") || "";
+    const excludedParam = searchParams.get("excludedIds");
+    const sessionExcludedIds = excludedParam ? excludedParam.split(",").filter(Boolean) : [];
+    const langParam = (searchParams.get("lang") || searchParams.get("language") || "all") as "en" | "hi" | "all";
+    const parsedLimit = parseInt(searchParams.get("limit") || "15", 10);
+    const limit = Math.min(Math.max(isNaN(parsedLimit) ? 15 : parsedLimit, 1), 100);
+
+    return await handleFeedRequest(request, {
+      subjectSlug,
+      requestedUserId,
+      examId,
+      sessionExcludedIds,
+      langParam,
+      limit,
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Failed to load feed";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
+  }
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const subjectSlug = String(body.subjects || body.subject || "all");
+    const cookieUserId = request.cookies.get("qz_user_id")?.value;
+    const requestedUserId =
+      body.userId || request.headers.get("x-user-id") || cookieUserId || undefined;
+    const examId = String(body.examId || "");
+    const sessionExcludedIds = Array.isArray(body.excludedIds)
+      ? body.excludedIds.map(String).filter(Boolean)
+      : typeof body.excludedIds === "string"
+        ? body.excludedIds.split(",").filter(Boolean)
+        : [];
+    const langParam = (body.lang || body.language || "all") as "en" | "hi" | "all";
+    const parsedLimit = Number(body.limit || 15);
+    const limit = Math.min(Math.max(isNaN(parsedLimit) ? 15 : parsedLimit, 1), 100);
+
+    return await handleFeedRequest(request, {
+      subjectSlug,
+      requestedUserId,
+      examId,
+      sessionExcludedIds,
+      langParam,
+      limit,
+    });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Failed to load feed";
     return NextResponse.json({ success: false, error: message }, { status: 500 });

@@ -36,6 +36,7 @@ export async function GET(
               }
             }
 
+            const resolvedSub = db.getSubjectById(row.subject_id);
             question = {
               id: row.id,
               author_id: row.author_id || "user-system",
@@ -43,8 +44,8 @@ export async function GET(
               author_avatar: authorAvatar,
               examination_id: row.examination_id,
               subject_id: row.subject_id,
-              subject_name: row.subject_name || "General",
-              subject_slug: row.subject_slug || "general",
+              subject_name: row.subject_name || resolvedSub?.name || "General",
+              subject_slug: row.subject_slug || resolvedSub?.slug || "general",
               question_text: row.question_text,
               hindi_question_text: row.hindi_question_text,
               language: row.language || "en",

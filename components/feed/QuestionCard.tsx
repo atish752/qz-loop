@@ -403,7 +403,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
         </div>
 
         {/* C. Question Text */}
-        <h2 className="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight mb-4 leading-snug">
+        <h2 className="font-headline-lg-mobile text-headline-lg-mobile text-on-surface tracking-tight mb-4 leading-snug whitespace-pre-wrap">
           {activeQuestionText}
         </h2>
 
@@ -500,7 +500,7 @@ export const QuestionCard: React.FC<QuestionCardProps> = ({
                     >
                       {opt.id}
                     </span>
-                    <span className="font-body-lg text-body-lg leading-snug">{activeOptText(opt)}</span>
+                    <span className="font-body-lg text-body-lg leading-snug whitespace-pre-wrap">{activeOptText(opt)}</span>
                   </div>
 
                   {isAnswered && iconName && (

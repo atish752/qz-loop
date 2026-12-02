@@ -452,12 +452,23 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
       try {
         const uid = typeof window !== "undefined" ? localStorage.getItem("qz_user_id") : null;
         const subjectsParam = subjects.includes("all") ? "all" : subjects.join(",");
-        const excludedList = Array.from(displayedQuestionIdsRef.current).join(",");
-        const userParam = uid ? `&userId=${encodeURIComponent(uid)}` : "";
-        const url = `/api/feed?subjects=${subjectsParam}&examId=${exam}&lang=${lang}&excludedIds=${reset ? "" : excludedList}${userParam}`;
+        const excludedArray = reset ? [] : Array.from(displayedQuestionIdsRef.current);
 
-        const headers: Record<string, string> = uid ? { "x-user-id": uid } : {};
-        const res = await fetch(url, { headers });
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          ...(uid ? { "x-user-id": uid } : {}),
+        };
+        const res = await fetch("/api/feed", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            subjects: subjectsParam,
+            examId: exam,
+            lang,
+            excludedIds: excludedArray,
+            userId: uid || undefined,
+          }),
+        });
         const data = await res.json();
 
         if (data.success) {
@@ -635,7 +646,10 @@ export const QuizLoopContainer: React.FC<QuizLoopContainerProps> = ({
       localStorage.setItem("qz_last_loop_index", String(currentIndex));
       if (questions.length > 0) {
         try {
-          sessionStorage.setItem("qz_loop_cached_questions", JSON.stringify(questions));
+          // Sliding cache window (max 60 questions centered around currentIndex) prevents QuotaExceededError
+          const windowStart = Math.max(0, Math.min(currentIndex - 20, questions.length - 60));
+          const windowQuestions = questions.slice(windowStart, windowStart + 60);
+          sessionStorage.setItem("qz_loop_cached_questions", JSON.stringify(windowQuestions));
           if (questions[currentIndex]) {
             sessionStorage.setItem("qz_loop_active_question_id", questions[currentIndex].id);
           }

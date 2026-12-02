@@ -937,13 +937,30 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
           </div>
         )}
 
+        {/* PYQ Year & NCERT Topic Chips */}
+        {(question.pyq_info || question.syllabus_tag) && (
+          <div className="mb-1.5 flex flex-wrap items-center gap-1.5 shrink-0 pr-12">
+            {question.pyq_info && (
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-900 dark:text-amber-200 border border-amber-500/25 text-[10px] font-bold tracking-tight">
+                {question.pyq_info}
+              </span>
+            )}
+            {question.syllabus_tag && (
+              <span className="px-2 py-0.5 rounded-full bg-primary-fixed/30 text-primary text-[10px] font-semibold truncate max-w-[260px] sm:max-w-[380px]">
+                {question.syllabus_tag}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Question Statement (Scrollable independently if large, perfectly centered vertically if short) */}
         {(() => {
           const qLen = (activeQuestionText || "").length;
+          const isMultiline = (activeQuestionText || "").includes("\n");
           const qFontClass =
-            qLen < 80
+            qLen < 80 && !isMultiline
               ? "text-xl sm:text-2xl font-bold"
-              : qLen < 180
+              : qLen < 180 && !isMultiline
               ? "text-base sm:text-lg font-bold"
               : qLen < 320
               ? "text-sm sm:text-base font-semibold leading-relaxed"
@@ -961,8 +978,8 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
               }`}
             >
               <h2
-                className={`${qFontClass} text-on-surface tracking-tight leading-snug ${
-                  !showOptions && !isAnswered ? "text-center my-auto" : "my-auto"
+                className={`${qFontClass} text-on-surface tracking-tight leading-snug whitespace-pre-wrap ${
+                  !showOptions && !isAnswered && !isMultiline ? "text-center my-auto" : "text-left my-auto"
                 }`}
               >
                 {activeQuestionText}
@@ -1025,7 +1042,7 @@ export const QuestionReelCard: React.FC<QuestionReelCardProps> = ({
                       >
                         {opt.id}
                       </span>
-                      <span className={optFont}>{optText}</span>
+                      <span className={`${optFont} whitespace-pre-wrap`}>{optText}</span>
                     </div>
 
                     {isAnswered && iconName && (

@@ -19,6 +19,64 @@ export async function POST(request: NextRequest) {
       userId || request.headers.get("x-user-id") || cookieUserId || undefined;
     const targetUserId = resolvedUserId && resolvedUserId !== "guest" ? resolvedUserId : "guest";
 
+    // Cold serverless safety: hydrate cloud question before db.submitAttempt so cloud PYQs never HTTP 500
+    let hydratedFromCloud = false;
+    if (!db.getRawQuestionById(questionId)) {
+      try {
+        const { createServerSupabaseClient } = await import("@/lib/supabase/server");
+        const supabasePre = await createServerSupabaseClient();
+        if (supabasePre) {
+          const { data: cq } = await supabasePre
+            .from("questions")
+            .select("*")
+            .eq("id", questionId)
+            .maybeSingle();
+          if (cq) {
+            const resolvedSub = db.getSubjectById(cq.subject_id);
+            db.syncCloudQuestion({
+              id: cq.id,
+              author_id: cq.author_id,
+              author_name: cq.author_name || "Aspirant",
+              examination_id: cq.examination_id,
+              subject_id: cq.subject_id,
+              subject_name: cq.subject_name || resolvedSub?.name || "General",
+              subject_slug: cq.subject_slug || resolvedSub?.slug || "general",
+              question_text: cq.question_text,
+              hindi_question_text: cq.hindi_question_text,
+              language: cq.language || "en",
+              options: cq.options || [],
+              correct_option_id: cq.correct_option_id,
+              explanation: cq.explanation,
+              hindi_explanation: cq.hindi_explanation,
+              difficulty: cq.difficulty || "medium",
+              syllabus_tag: cq.syllabus_tag,
+              pyq_info: cq.pyq_info,
+              quality_upvotes: cq.quality_upvotes || 0,
+              quality_downvotes: cq.quality_downvotes || 0,
+              normalized_fingerprint: cq.normalized_fingerprint || cq.id,
+              publication_status: cq.publication_status || "published",
+              moderation_status: cq.moderation_status || "active",
+              total_attempts: cq.total_attempts || 0,
+              correct_attempts: cq.correct_attempts || 0,
+              total_time_ms: cq.total_time_ms || 0,
+              fastest_correct_ms: cq.fastest_correct_ms,
+              created_at: cq.created_at || new Date().toISOString(),
+            });
+            hydratedFromCloud = true;
+          }
+        }
+      } catch {
+        // best-effort hydration
+      }
+    }
+
+    if (!db.getRawQuestionById(questionId)) {
+      return NextResponse.json(
+        { success: false, error: "Question not found" },
+        { status: 404 }
+      );
+    }
+
     const result = db.submitAttempt({
       userId: targetUserId,
       questionId,
@@ -32,15 +90,14 @@ export async function POST(request: NextRequest) {
       if (supabase && resolvedUserId) {
         // Ensure question stub exists in Supabase so foreign key constraints never fail
         const qObj = db.getQuestionById(questionId);
-        if (qObj) {
+        if (!hydratedFromCloud && qObj) {
           try {
             await supabase.from("questions").upsert({
               id: qObj.id,
               examination_id: qObj.examination_id || "exam-neet-ug",
               subject_id: qObj.subject_id || "subj-neet-bio",
-              subject_name: qObj.subject_name || "Biology",
-              subject_slug: qObj.subject_slug || "biology",
               question_text: qObj.question_text || "Practice Question",
+              hindi_question_text: qObj.hindi_question_text || null,
               correct_option_id: qObj.correct_option_id || "A",
               options: qObj.options || [],
               publication_status: "published",
@@ -62,11 +119,15 @@ export async function POST(request: NextRequest) {
           attemptPayload.id = validUuid;
         }
 
+        let attemptInserted = false;
         const { error: insErr } = await supabase.from("question_attempts").insert(attemptPayload);
-        if (insErr) {
+        if (!insErr) {
+          attemptInserted = true;
+        } else {
           // Fallback: omit explicit id and let Postgres default gen_random_uuid() populate it
           delete attemptPayload.id;
-          await supabase.from("question_attempts").insert(attemptPayload);
+          const { error: retryErr } = await supabase.from("question_attempts").insert(attemptPayload);
+          if (!retryErr) attemptInserted = true;
         }
 
         const userProf = db.getProfileById(resolvedUserId);
@@ -79,7 +140,8 @@ export async function POST(request: NextRequest) {
           }).eq("id", resolvedUserId);
         }
 
-        if (result.updatedMetrics) {
+        // Skip manual stats overwrite when question_attempts insert trigger trg_update_question_metrics already updated Postgres
+        if (!attemptInserted && result.updatedMetrics) {
           await supabase.from("questions").update({
             total_attempts: result.updatedMetrics.total_attempts,
             correct_attempts: result.updatedMetrics.correct_attempts,
