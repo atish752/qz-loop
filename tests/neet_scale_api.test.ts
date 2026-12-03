@@ -72,6 +72,76 @@ async function run() {
     `POST /api/questions/submit returns HTTP 404 (got ${submitMissingRes.status}) on nonexistent question instead of crashing HTTP 500`
   );
 
+  // 4. Verify live anti-cluster shuffle spreads subjects AND topics on 'system-seed-user' banks
+  const { db } = await import("../lib/data/store");
+  const prevNodeEnv = process.env.NODE_ENV;
+  try {
+    const bioTags = ["Genetics · Linkage", "Plant Physiology · Photosynthesis", "Human Reproduction", "Ecology · Biodiversity"];
+    const chemTags = ["Thermodynamics", "Chemical Bonding", "Coordination Compounds", "Aldehydes & Ketones"];
+    const phyTags = ["Electrostatics", "Ray Optics", "Current Electricity", "Rotational Motion"];
+    for (let i = 0; i < 24; i++) {
+      const mod = i % 3;
+      const subjId = mod === 0 ? "subj-neet-bio" : mod === 1 ? "subj-neet-chem" : "subj-neet-phy";
+      const slug = mod === 0 ? "biology" : mod === 1 ? "chemistry" : "physics";
+      const tags = mod === 0 ? bioTags : mod === 1 ? chemTags : phyTags;
+      const tag = tags[Math.floor(i / 6) % tags.length];
+      db.syncCloudQuestion({
+        id: `q-syn-shuffle-${i}`,
+        author_id: "system-seed-user",
+        examination_id: "exam-neet-ug",
+        subject_id: subjId,
+        subject_name: slug,
+        subject_slug: slug,
+        question_text: `Synthetic anti-cluster verify question #${i} on ${tag}`,
+        language: "en",
+        options: [
+          { id: "A", text: "Opt A" },
+          { id: "B", text: "Opt B" },
+          { id: "C", text: "Opt C" },
+          { id: "D", text: "Opt D" },
+        ],
+        correct_option_id: "A",
+        explanation: "Verified explanation",
+        difficulty: "medium",
+        syllabus_tag: tag,
+        pyq_info: "NEET UG 2025 PYQ",
+        quality_upvotes: 0,
+        quality_downvotes: 0,
+        normalized_fingerprint: `synantishuffle${i}`,
+        publication_status: "published",
+        moderation_status: "active",
+        total_attempts: 0,
+        correct_attempts: 0,
+        total_time_ms: 0,
+        created_at: new Date(Date.now() - i * 1000).toISOString(),
+      });
+    }
+
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    const allFeed = db.getFeedQuestions({ examId: "exam-neet-ug", subjectSlug: "all", limit: 24 });
+    let adjSameTopicAll = 0;
+    let adjSameSubjAll = 0;
+    for (let i = 1; i < allFeed.length; i++) {
+      if (allFeed[i].syllabus_tag && allFeed[i].syllabus_tag === allFeed[i - 1].syllabus_tag) adjSameTopicAll++;
+      if (allFeed[i].subject_id === allFeed[i - 1].subject_id) adjSameSubjAll++;
+    }
+    assert(adjSameTopicAll === 0, `All-subjects feed has 0 adjacent same-topic repeats (got ${adjSameTopicAll})`);
+    assert(adjSameSubjAll === 0, `All-subjects feed has 0 adjacent same-subject repeats (got ${adjSameSubjAll})`);
+
+    const bioFeed = db.getFeedQuestions({ examId: "exam-neet-ug", subjectSlug: "biology", limit: 12 });
+    let adjSameTopicBio = 0;
+    for (let i = 1; i < bioFeed.length; i++) {
+      if (bioFeed[i].syllabus_tag && bioFeed[i].syllabus_tag === bioFeed[i - 1].syllabus_tag) adjSameTopicBio++;
+    }
+    assert(adjSameTopicBio === 0, `Single-subject (biology) feed has 0 adjacent same-topic repeats (got ${adjSameTopicBio})`);
+    assert(
+      allFeed.some((q) => q.id.startsWith("q-syn-shuffle-")),
+      "system-seed-user PYQs participate in live anti-cluster shuffle"
+    );
+  } finally {
+    (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+  }
+
   console.log("✅ Next.js NEET Scale API Tests Passed!");
 }
 

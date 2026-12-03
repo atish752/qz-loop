@@ -727,21 +727,101 @@ class DataStore {
       }
     }
 
-    // Shuffle helper to prevent predictable feed (deterministic during automated tests)
-    const shuffle = (array: Question[]) => {
-      if (typeof process !== "undefined" && (process.env.NODE_ENV === "test" || process.env.npm_lifecycle_event === "test")) {
-        return array;
-      }
-      const arr = [...array];
-      for (let i = arr.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
+    // Anti-cluster topic + subject + question-kind shuffle (deterministic during automated tests)
+    const inferTopicKindKey = (q: Question) => {
+      const tag = String(q.syllabus_tag || "").trim().toLowerCase().replace(/\s+/g, " ");
+      const txt = q.question_text || "";
+      let kind = "std";
+      if (/match\s+list|match\s+the\s+following|match\s+column/i.test(txt)) kind = "match";
+      else if (/assertion\s*\(a\)|reason\s*\(r\)/i.test(txt)) kind = "assertion";
+      else if (/consider\s+the\s+following\s+statements|statement\s*(?:i|1)\s*:/i.test(txt)) kind = "statements";
+      else if (/fill\s+in\s+the\s+blank|____/i.test(txt)) kind = "fill";
+      const normalizedTag = tag && tag !== "general" ? tag : (q.pyq_info || q.subject_id || "general").toLowerCase();
+      return `${normalizedTag}::${kind}`;
     };
 
-    // Priority: Direct user-authored questions first, then DUE spaced repetition questions, then new community questions, then standard questions
-    const isUserAuthored = (q: Question) => q.id.startsWith("q-usr-") || (Boolean(q.author_id) && q.author_id !== "system");
+    const antiClusterShuffle = (array: Question[], bypassTestGuard = false) => {
+      if (
+        !bypassTestGuard &&
+        typeof process !== "undefined" &&
+        (process.env.NODE_ENV === "test" || process.env.npm_lifecycle_event === "test")
+      ) {
+        return array;
+      }
+      if (array.length <= 2) return [...array];
+
+      // 1. Fisher-Yates pre-shuffle so identical runs pick different starting items
+      const pool = [...array];
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      // 2. Group into (subject_id, syllabus_tag + kind) buckets
+      const buckets = new Map<string, { subjectId: string; topicKey: string; items: Question[] }>();
+      for (const q of pool) {
+        const tKey = inferTopicKindKey(q);
+        const bKey = `${q.subject_id}::${tKey}`;
+        let b = buckets.get(bKey);
+        if (!b) {
+          b = { subjectId: q.subject_id, topicKey: tKey, items: [] };
+          buckets.set(bKey, b);
+        }
+        b.items.push(q);
+      }
+
+      const active = Array.from(buckets.values());
+      for (let i = active.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [active[i], active[j]] = [active[j], active[i]];
+      }
+
+      // 3. Draw greedily avoiding consecutive same subject AND consecutive same topic/chapter/kind
+      const out: Question[] = [];
+      let lastSubjectId = "";
+      const recentTopics: string[] = [];
+      const topicWindow = Math.min(4, Math.max(1, active.length - 1));
+
+      while (out.length < pool.length) {
+        const remaining = active.filter((b) => b.items.length > 0);
+        if (remaining.length === 0) break;
+
+        // Tier 1: different subject AND not in recent topic window
+        let eligible = remaining.filter(
+          (b) => b.subjectId !== lastSubjectId && !recentTopics.includes(b.topicKey)
+        );
+        // Tier 2 (single-subject mode or few subjects): different topic not in recent window
+        if (eligible.length === 0) {
+          eligible = remaining.filter((b) => !recentTopics.includes(b.topicKey));
+        }
+        // Tier 3: at least different from the immediately previous topic
+        if (eligible.length === 0 && recentTopics.length > 0) {
+          const prevTopic = recentTopics[recentTopics.length - 1];
+          eligible = remaining.filter((b) => b.topicKey !== prevTopic);
+        }
+        // Tier 4: only 1 topic remains
+        if (eligible.length === 0) {
+          eligible = remaining;
+        }
+
+        // Bias slightly toward larger remaining buckets while keeping strong randomness
+        eligible.sort((a, b) => b.items.length - a.items.length);
+        const topSlice = eligible.slice(0, Math.min(eligible.length, Math.max(3, Math.ceil(eligible.length / 2))));
+        const chosen = topSlice[Math.floor(Math.random() * topSlice.length)];
+        const picked = chosen.items.pop()!;
+
+        out.push(picked);
+        lastSubjectId = picked.subject_id;
+        recentTopics.push(chosen.topicKey);
+        if (recentTopics.length > topicWindow) recentTopics.shift();
+      }
+      return out;
+    };
+
+    // Priority: Author's own freshly created questions first, then DUE spaced repetition, then other human community questions, then seeded PYQ banks
+    const isSystemSeedAuthor = (authorId?: string | null) =>
+      !authorId || authorId === "system" || authorId === "system-seed-user";
+    const isUserAuthored = (q: Question) => q.id.startsWith("q-usr-") || !isSystemSeedAuthor(q.author_id);
     const directAuthorQuestions = neverAnswered.filter((q) => userId && q.author_id === userId);
     const otherNewQuestions = neverAnswered.filter(
       (q) => (!userId || q.author_id !== userId) && isUserAuthored(q)
@@ -752,9 +832,9 @@ class DataStore {
 
     let selected = [
       ...directAuthorQuestions,
-      ...shuffle(eligibleForRevision),
-      ...otherNewQuestions,
-      ...shuffle(standardNeverAnswered),
+      ...antiClusterShuffle(eligibleForRevision),
+      ...antiClusterShuffle(otherNewQuestions),
+      ...antiClusterShuffle(standardNeverAnswered),
     ];
 
     // If candidate pool is small (early database), include questions that haven't been seen in this session
@@ -773,7 +853,7 @@ class DataStore {
         }
         return true;
       });
-      selected = [...selected, ...shuffle(remaining)];
+      selected = [...selected, ...antiClusterShuffle(remaining)];
     }
 
     selected = selected.slice(0, limit);

@@ -56,43 +56,71 @@ async function handleFeedRequest(
       const supabase = await createServerSupabaseClient();
       if (supabase) {
         const excludedSet = new Set(sessionExcludedIds);
-        const pageSize = 250;
-        let offset = 0;
+        const pageSize = 500;
         let newlySyncedUnseen = 0;
         let cloudQuestions: any[] = [];
 
-        // Paginate filtered cloud feed cleanly up to 20 pages (5000 rows max, stopping early once unseen >= limit)
-        // so deep sessions (300..2600+ solved) keep discovering unseen questions past row 1000
-        for (let page = 0; page < 20; page++) {
-          let cloudQuery = supabase
-            .from("questions")
-            .select("*")
-            .eq("publication_status", "published")
-            .eq("moderation_status", "active")
-            .order("created_at", { ascending: false })
-            .range(offset, offset + pageSize - 1);
-
+        const buildFilteredQuery = (includeCount = false) => {
+          let q = includeCount
+            ? supabase
+                .from("questions")
+                .select("*", { count: "exact" })
+                .eq("publication_status", "published")
+                .eq("moderation_status", "active")
+            : supabase
+                .from("questions")
+                .select("*")
+                .eq("publication_status", "published")
+                .eq("moderation_status", "active");
           if (effectiveExamId && effectiveExamId !== "all") {
-            cloudQuery = cloudQuery.eq("examination_id", effectiveExamId);
+            q = q.eq("examination_id", effectiveExamId);
           }
           if (targetSubjectIds.length > 0) {
-            cloudQuery = cloudQuery.in("subject_id", targetSubjectIds);
+            q = q.in("subject_id", targetSubjectIds);
           }
+          return q.order("created_at", { ascending: false });
+        };
 
-          const { data: pageRows } = await cloudQuery;
-          if (!pageRows || pageRows.length === 0) {
-            break;
-          }
-          cloudQuestions = cloudQuestions.concat(pageRows);
-
-          for (const cq of pageRows) {
+        // Slice 1: Top interleaved questions (also returns exact exam/subject pool size)
+        const { data: firstBatch, count: totalAvailable } = await buildFilteredQuery(true).range(0, pageSize - 1);
+        if (firstBatch && firstBatch.length > 0) {
+          cloudQuestions = cloudQuestions.concat(firstBatch);
+          for (const cq of firstBatch) {
             if (!excludedSet.has(cq.id)) newlySyncedUnseen++;
           }
+        }
 
-          if (pageRows.length < pageSize || newlySyncedUnseen >= limit) {
-            break;
+        // Slice 2: Sample a randomized offset window anywhere across the full 1,500–2,700+ bank
+        // so users scrolling on Web draw broadly from ALL years/chapters rather than just the newest 500 rows
+        const totalPool = Number(totalAvailable || 0);
+        if (totalPool > pageSize) {
+          const maxStart = Math.max(pageSize, totalPool - pageSize);
+          const randomStart =
+            totalPool > pageSize * 2
+              ? pageSize + Math.floor(Math.random() * (totalPool - pageSize * 2 + 1))
+              : pageSize;
+          const { data: randomBatch } = await buildFilteredQuery(false).range(
+            randomStart,
+            Math.min(randomStart + pageSize - 1, totalPool - 1)
+          );
+          if (randomBatch && randomBatch.length > 0) {
+            cloudQuestions = cloudQuestions.concat(randomBatch);
+            for (const cq of randomBatch) {
+              if (!excludedSet.has(cq.id)) newlySyncedUnseen++;
+            }
           }
-          offset += pageSize;
+          // If deep session still needs more unseen rows, walk additional strided pages up to 5000 rows
+          let offset = pageSize;
+          for (let page = 1; page < 10 && newlySyncedUnseen < limit && offset <= maxStart; page++) {
+            const { data: pageRows } = await buildFilteredQuery(false).range(offset, offset + pageSize - 1);
+            if (!pageRows || pageRows.length === 0) break;
+            cloudQuestions = cloudQuestions.concat(pageRows);
+            for (const cq of pageRows) {
+              if (!excludedSet.has(cq.id)) newlySyncedUnseen++;
+            }
+            if (pageRows.length < pageSize) break;
+            offset += pageSize;
+          }
         }
 
         // Only fallback globally if NO questions at all exist for the requested filter
